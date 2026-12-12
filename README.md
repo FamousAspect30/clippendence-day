@@ -2,11 +2,11 @@
 
 Created by **FamousAspect** · [Website](https://famousaspect.com/) · [X](https://x.com/famousaspect) · [LinkedIn](https://www.linkedin.com/in/famousaspect/)
 
-Use one local MCP server to work with several open files in ONLYOFFICE Desktop Editors. Give each file a short name in the sidebar. Your assistant can then read a selection in one file and suggest text in another. You choose where to paste it.
+With Clippendence Day 0.2.0, pair ONLYOFFICE Desktop Editors with a local MCP client once and share each additional file with one click. Ask your assistant to read selected cells in a spreadsheet and send a draft to a presentation. You review each suggestion and choose where to paste it.
 
 **Installing on Windows?** Extract `Clippendence-Day-Windows.zip` into a permanent folder, then open `INSTALL.html` in your browser. The guide calculates the server path and includes copyable pairing and test requests.
 
-## What the prototype supports
+## What you can share
 
 | Open file | What the assistant can read |
 | --- | --- |
@@ -32,20 +32,44 @@ The build creates `dist/Clippendence-Day-Windows.zip` and its contents in `dist`
 
 ## Connect on Windows
 
-1. Keep the server file in a stable location. The examples below use the build folder.
-2. In ONLYOFFICE Desktop Editors, open **Plugins → Plugin Manager → Install plugin manually** and select `dist/Clippendence-Day.plugin`. The package uses the plugin SDK that ships with Desktop Editors. [Installation guide](https://api.onlyoffice.com/docs/desktop-editors/usage-api/adding-plugins)
+1. Keep the server file in a stable location. The examples below use the build folder. If upgrading from 0.1, save your work, remove the old plugin in Plugin Manager, replace the server file and restart your MCP client. Leave its configuration in place if the server path stays the same.
+2. In ONLYOFFICE Desktop Editors, open **Plugins → Plugin Manager → Install plugin manually** and select `dist/Clippendence-Day.plugin`. Enable **Plugins → Background plugins → Clippendence Day** once. Open the paperclip on the right side of the editor to see the sidebar. [ONLYOFFICE installation](https://api.onlyoffice.com/docs/desktop-editors/usage-api/adding-plugins) · [Background plugins](https://api.onlyoffice.com/docs/plugins/configuration/types)
 3. Add a local **stdio** server to your MCP client. Name it `clippendence-day`. Use `node` as the command and the absolute path to `clippendence-day.mjs` as a single argument, including any spaces. The client launches and stops the server. To get the path, run this in PowerShell from the project folder.
 
    ```powershell
    (Resolve-Path -LiteralPath .\dist\clippendence-day.mjs).Path
    ```
 
-4. In the open file, choose **Plugins → Clippendence Day**, select some text or cells and click **Preview selection** to check local access. Ask your assistant to call `get_pairing_code`. Give the file a recognizable name, paste the code and select **Connect this file**. Each code expires after five minutes and works once. Repeat with a new code for each additional file.
-5. Highlight a passage or select cells. Ask the assistant to call `list_documents`, then `read_selection` using the matching document ID. Use **Disconnect** to stop sharing.
+## Pair once and share another file
+
+1. In a sample file, select text or cells. Open the paperclip sidebar and click **Preview selection** to check the selection locally.
+2. Ask the assistant in your intended local session to call `get_pairing_code`. Use the code within five minutes. It works once.
+3. Check the suggested filename in the sidebar. You can edit the label or supply one if the editor has no name available. Leave **Remember this computer** checked, paste the code and choose **Pair and share**.
+4. Open a second file, click the paperclip and choose **Share this file**. Ask the same assistant to call `list_documents`. Both files should appear with separate IDs, even if their labels match. Ask it to call `read_selection` using the ID of the file you want.
+
+**Remember this computer** requires local storage and Web Crypto in the editor. If either is unavailable, or you leave the box unchecked, use a new single-use code for each file. The one-time connection ends when that file or its server closes.
+
+## Control sharing
+
+The sharing mode applies across the ONLYOFFICE profile. A remembered pairing lets the plugin reconnect after a restart. Choose which files the assistant can access separately.
+
+| Mode | What happens |
+| --- | --- |
+| **Manual** (default) | Click **Share this file** in each additional file you want to share. |
+| **Automatic** (opt-in) | Share supported files already open and those you open later, provided the editor supplies a filename. Give unnamed files a label and share them manually. |
+| **Private** | Keep sharing off across files until you change modes. |
+
+Use **Stop sharing** for one open file. **Exclude this file** matches by editor type and filename, so two files with the same name in different folders can both be excluded. Check the exclusion after renaming a file. Use **Pause all sharing** before working with sensitive content and **Resume sharing** when ready.
+
+### Sessions and devices
+
+One local session at a time receives the files shared from a profile. Ask the intended assistant to call `get_session_info` and match its **name** in the session picker. After a complete restart, a single new session can reconnect automatically. If several sessions are available or an unselected session stays open when the selected one closes, choose the destination explicitly. Pause sharing before switching clients if you want to check the destination first.
+
+Open **Manage devices** to review pairings. Choose **Forget this computer** to revoke this pairing, or select another profile and choose **Revoke selected device**. If the server is offline, forgetting removes the local key only. Use `list_paired_devices` and `forget_device` in the MCP client to finish revocation. Connecting a forgotten device again requires a new code.
 
 ## Try two files together
 
-Pair a spreadsheet as *Budget* and a presentation as *Briefing*. Select a small table with headings in *Budget*. Ask your assistant:
+Share a spreadsheet as *Budget* and a presentation as *Briefing*. Select a small table with headings in *Budget*. Ask your assistant to try the following.
 
 > Read my selection in Budget. Use the figures to draft three short bullets and send them to Briefing using propose_text.
 
@@ -66,7 +90,11 @@ The server reads that local file each time the tool runs. Supported extensions a
 
 ## Access
 
-The bridge binds to 127.0.0.1 on a temporary port. Use a pairing code from your own client. While connected, the client can request the **current** selection even as you move between selections. Its model provider may receive the tool results. Disconnect before selecting sensitive content. Closing a paired file ends its session when the sidebar unloads.
+While a file is shared, the selected session can see its label and editor type. The assistant can request the **current** selection as you move around the file, including hidden cells inside a selected range. Content is read on request. Your model provider may receive tool results. Collapsing the sidebar leaves the background plugin running. Stop sharing or pause before selecting sensitive content.
+
+The bridge uses the loopback interface (`127.0.0.1`). Each MCP session has its own port. Local session discovery uses port `43218` by default. If the port conflicts with another service, configure `CLIPPENDENCE_DISCOVERY_PORT` consistently across your MCP servers and restart them before pairing. If you change this port, pair again so the plugin learns the new port.
+
+Keep the pairing keys private. The plugin stores remembered settings in your local ONLYOFFICE profile. The server stores per-user state under `%LOCALAPPDATA%\Clippendence Day\state` on Windows or `~/.clippendence-day` on other platforms. To use a different state folder, set `CLIPPENDENCE_HOME` to a private directory for the current user. Only sessions using the same state directory can share pairings.
 
 ## Run the automated tests
 
@@ -84,6 +112,7 @@ try { npm.cmd test } finally { Remove-Item Env:CLIPPENDENCE_TEST_SERVER }
 | Test file | Checks |
 |---|---|
 | `test/server.test.mjs` | Tool discovery, validation, pairing, concurrent requests, document isolation, error handling, disconnects and reconnects |
+| `test/trust.test.mjs` | Remembered pairings, restarts, concurrent sessions, discovery, proof verification, replay rejection and device revocation |
 | `test/deadlines.test.mjs` | Code expiration, idle sockets, stalled requests and late replies using a virtual clock |
 | `test/panel.test.mjs` | Packaged sidebar, all four editor types, form permissions, selection limits, review before pasting and a sheet-to-slide workflow |
 | `test/diagram.test.mjs` | Optional diagram tool, six Visio formats, file changes, malformed input and size limits |

@@ -2,14 +2,14 @@
   "name": "Clippendence Day",
   "offered": "FamousAspect",
   "guid": "asc.{AC02867D-C632-43A8-B256-290E422212B3}",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "variations": [
     {
-      "description": "Share selected content with a paired MCP client and review suggestions.",
+      "description": "Pair once, share selections with your chosen MCP session and review suggestions.",
       "EditorsSupport": ["word", "cell", "slide", "pdf"],
-      "url": "index.html",
+      "url": "background.html",
       "icons": ["clip.png", "clip@2x.png"],
-      "type": "panelRight",
+      "type": "background",
       "isViewer": true,
       "isDisplayedInViewer": true,
       "initDataType": "none",

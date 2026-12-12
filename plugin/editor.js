@@ -25,6 +25,23 @@ window.clipEditor = (() => {
     return data;
   }
 
+  async function filename() {
+    try {
+      const name = await call(done => plugin.callCommand(function () {
+        try {
+          if (typeof Api.GetFullName === "function") {
+            const fullName = Api.GetFullName();
+            if (fullName) return fullName;
+          }
+          if (typeof Api.GetActiveWorkbook === "function") return Api.GetActiveWorkbook().GetName();
+        } catch { /* Some editors expose only the selection API. */ }
+        return "";
+      }, false, false, done));
+      if (typeof name === "string") return name.split(/[\\/]/).pop().trim().slice(0, 255);
+    } catch { /* A user can still supply a name for manual sharing. */ }
+    return "";
+  }
+
   function sheetSelection() {
     const sheet = Api.GetActiveSheet();
     const range = sheet.GetSelection();
@@ -65,6 +82,7 @@ window.clipEditor = (() => {
   }
 
   return {
+    filename,
     readSelection,
     listFields: () => query(formFields),
     paste: text => method("PasteText", [text])

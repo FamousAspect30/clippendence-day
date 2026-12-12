@@ -13,7 +13,28 @@
     <div><strong>Clippendence Day</strong><div id="editor">Opening editor…</div></div>
   </header>
   <main>
-    <form id="pair">
+    <div class="line">
+      <span id="indicator">Local only</span>
+      <button id="pause" type="button" class="compact secondary" hidden>Pause all sharing</button>
+    </div>
+    <p id="status" role="status" aria-live="polite">Waiting for ONLYOFFICE…</p>
+    <section id="preferences" hidden>
+      <label for="mode">Sharing on this computer</label>
+      <select id="mode">
+        <option value="manual">Manual</option>
+        <option value="automatic">Automatic · all named files</option>
+        <option value="private">Private</option>
+      </select>
+      <p id="policy"></p>
+      <label for="sessions">Codex session</label>
+      <div class="line">
+        <select id="sessions"></select>
+        <button type="button" id="refresh" class="secondary compact">Refresh</button>
+      </div>
+      <label class="check"><input type="checkbox" id="exclude"> Exclude this file</label>
+      <p id="explanation">Exclusions apply to files with the same name and editor. Renaming a file changes its identity.</p>
+    </section>
+    <section id="unshared">
       <section id="local">
         <button id="preview" class="secondary" type="button" disabled>Preview selection</button>
         <div id="snapshot" hidden>
@@ -23,20 +44,26 @@
         </div>
       </section>
       <label for="label">Name for this file</label>
-      <input id="label" required maxlength="80" placeholder="e.g. Budget draft">
-      <label for="code">Pairing code</label>
-      <input id="code" required type="password" autocomplete="off" placeholder="Paste code">
-      <p>Ask your assistant for a Clippendence Day pairing code. Use it once within five minutes.</p>
+      <input id="label" maxlength="255" placeholder="e.g. Budget draft">
       <p id="scope"></p>
-      <button id="connect" disabled>Connect this file</button>
-    </form>
+      <form id="pair">
+        <label for="code">Pairing code</label>
+        <input id="code" required type="password" autocomplete="off" placeholder="Paste code">
+        <p>Ask Codex for a Clippendence Day code. Use it once within five minutes.</p>
+        <label class="check"><input id="remember" type="checkbox" disabled> Remember this computer</label>
+        <label id="deviceNameLabel" for="deviceName" hidden>Device name</label>
+        <input id="deviceName" maxlength="80" placeholder="Computer name" value="ONLYOFFICE Desktop" hidden>
+        <p id="storageNotice" hidden>Local storage is unavailable. You can still connect just this file.</p>
+        <button id="connect" disabled>Pair and share</button>
+      </form>
+      <button id="share" type="button" hidden>Share this file</button>
+    </section>
     <section id="connected" hidden>
       <strong id="file"></strong>
       <p id="access"></p>
-      <label id="fields" hidden><input type="checkbox" id="allowFields"> Share form field names and types</label>
-      <button class="secondary" id="disconnect">Disconnect</button>
+      <label id="fields" class="check" hidden><input type="checkbox" id="allowFields"> Share form field names and types</label>
+      <button class="secondary" id="disconnect">Stop sharing</button>
     </section>
-    <p role="status" id="status" aria-live="polite">Waiting for ONLYOFFICE…</p>
     <section id="suggestion" hidden>
       <label for="draft">Suggested text</label>
       <textarea id="draft" rows="8" readonly></textarea>
@@ -44,6 +71,14 @@
       <button id="paste">Paste at current selection</button>
       <button class="secondary" id="dismiss">Dismiss</button>
     </section>
+    <details id="manage" hidden>
+      <summary>Manage devices</summary>
+      <p id="thisDevice"></p>
+      <label for="devices">Paired devices</label>
+      <select id="devices"></select>
+      <button class="secondary" id="revoke">Revoke selected device</button>
+      <button class="secondary" id="forget">Forget this computer</button>
+    </details>
     <footer>
       <div>© 2026 FamousAspect · <a href="https://github.com/FamousAspect30/clippendence-day/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a></div>
       <a href="https://famousaspect.com/" target="_blank" rel="noopener noreferrer">Website</a> ·
@@ -52,6 +87,7 @@
     </footer>
   </main>
   <script src="editor.js"></script>
+  <script src="link.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

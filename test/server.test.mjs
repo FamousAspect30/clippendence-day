@@ -3,27 +3,31 @@ import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { basename } from 'node:path';
 import test from 'node:test';
-import { openSocket, pair, receive, respond, serverPath, startServer } from './support.mjs';
+import { openSocket, pair, receive, respond, serverPath, startServer, testEnvironment } from './support.mjs';
 
-test('starts with five scoped tools and an empty document list', async t => {
+test('starts with eight scoped tools and empty document and device lists', async t => {
   const { client, call, value } = await startServer(t);
   assert.equal(client.getServerVersion().name, 'clippendence-day');
+  assert.equal(client.getServerVersion().version, '0.2.0');
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(tool => tool.name).sort(), [
-    'get_pairing_code', 'list_documents', 'list_form_fields', 'propose_text', 'read_selection'
+    'forget_device', 'get_pairing_code', 'get_session_info', 'list_documents',
+    'list_form_fields', 'list_paired_devices', 'propose_text', 'read_selection'
   ]);
   for (const tool of tools) assert.equal(tool.inputSchema.additionalProperties, false);
   assert.deepEqual(await value('list_documents'), { documents: [] });
+  assert.deepEqual(await value('list_paired_devices'), { devices: [] });
   assert.equal((await call('read_diagram')).isError, true);
   const missing = await call('read_selection', { id: 'missing' });
   assert.equal(missing.isError, true);
   assert.match(missing.content[0].text, /not connected/i);
 });
 
-test('invalid startup arguments fail before opening a session', () => {
+test('invalid startup arguments fail before opening a session', async () => {
+  const env = { ...process.env, ...await testEnvironment() };
   for (const args of [['--diagram'], ['--unknown', 'diagram.vsdx']]) {
     const result = spawnSync(process.execPath, [serverPath, ...args], {
-      timeout: 5000, encoding: 'utf8', windowsHide: true
+      env, timeout: 5000, encoding: 'utf8', windowsHide: true
     });
     assert.ifError(result.error);
     assert.equal(result.status, 1);
@@ -42,6 +46,9 @@ test('rejects malformed handshakes without consuming a valid code or registering
     JSON.stringify({ ...hello, code: 'incorrect' }),
     JSON.stringify({ ...hello, editor: 'diagram' }),
     JSON.stringify({ ...hello, label: '   ' }),
+    JSON.stringify({ ...hello, remember: 'yes' }),
+    JSON.stringify({ ...hello, remember: true, deviceName: '   ' }),
+    JSON.stringify({ ...hello, remember: true, deviceName: 'x'.repeat(81) }),
     JSON.stringify({ ...hello, extra: true })
   ];
   for (const payload of invalid) {
@@ -52,6 +59,7 @@ test('rejects malformed handshakes without consuming a valid code or registering
   }
   assert.deepEqual(await value('list_documents'), { documents: [] });
   const { id } = await pair(code, 'word', '  Letter  ');
+  assert.deepEqual(await value('list_paired_devices'), { devices: [] });
   const replay = await openSocket(code);
   const closed = once(replay, 'close');
   replay.send(JSON.stringify(hello));
@@ -66,6 +74,10 @@ test('rejects invalid arguments before dispatch and preserves a maximum-length p
   const { id, socket } = await pair((await value('get_pairing_code')).code, 'slide', 'Deck');
   const invalid = [
     ['get_pairing_code', { code: 'override' }],
+    ['forget_device', {}],
+    ['forget_device', { id: '../unknown' }],
+    ['get_session_info', { id }],
+    ['list_paired_devices', { keys: true }],
     ['read_selection', {}],
     ['read_selection', { id: '' }],
     ['read_selection', { id, range: 'A1' }],

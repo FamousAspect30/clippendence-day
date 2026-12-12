@@ -1,6 +1,6 @@
 {
   "name": "clippendence-day",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "FamousAspect (https://famousaspect.com/)",
   "license": "MIT",
   "private": true,
@@ -21,6 +21,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "fake-indexeddb": "6.2.4"
   }
 }

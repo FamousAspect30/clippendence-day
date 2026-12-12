@@ -1,7 +1,8 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { zipSync } from 'fflate';
 
-const files = ['config.json', 'index.html', 'panel.css', 'panel.js', 'editor.js', 'clip.png', 'clip@2x.png', 'LICENSE.txt'];
+const files = ['config.json', 'background.html', 'background.js', 'index.html', 'panel.css',
+  'panel.js', 'link.js', 'editor.js', 'clip.png', 'clip@2x.png', 'LICENSE.txt'];
 const entries = {};
 for (const name of files) {
   const path = new URL(name === 'LICENSE.txt' ? 'LICENSE' : 'plugin/' + name, import.meta.url);

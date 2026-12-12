@@ -40,7 +40,7 @@
     summary { cursor: pointer; font-weight: 600; }
     details { margin-top: 15px; }
     pre { white-space: pre-wrap; padding: 12px; color: white; background: #152e4d; border-radius: 7px; }
-    #help dt { margin-top: 14px; }
+    #help dt, #sharing dt { margin-top: 14px; }
     footer { padding-top: 18px; font-size: 14px; color: #46617a; }
     @media(max-width:760px) {
       main { display: block; }
@@ -64,15 +64,17 @@
 <body>
   <header><div class="wrap">
     <img width="52" height="52" alt="" src="data:image/png;base64,{{ICON}}">
-    <div><h1>Clippendence Day</h1><p>Windows installation guide · ONLYOFFICE Desktop Editors and Codex</p></div>
+    <div><h1>Clippendence Day</h1><p>Windows installation guide · Version 0.2.0 · ONLYOFFICE Desktop Editors and Codex</p></div>
   </div></header>
   <main class="wrap">
     <nav aria-label="Installation steps">
       <a href="#start">Before you start</a>
       <a href="#install">1. Install the plugin</a>
       <a href="#server">2. Set up Codex</a>
-      <a href="#pair">3. Pair a file</a>
-      <a href="#test">4. Test a suggestion</a>
+      <a href="#pair">3. Pair this computer</a>
+      <a href="#test">4. Test two files</a>
+      <a href="#sharing">Sharing controls</a>
+      <a href="#sessions">Sessions and devices</a>
       <a href="#help">Troubleshooting</a>
       <a href="#remove">Update or remove</a>
     </nav>
@@ -81,13 +83,15 @@
         <h2>Before you start</h2>
         <p>Use ONLYOFFICE Desktop Editors 10, a local Codex client (the ChatGPT desktop app or Codex CLI), and <a href="https://nodejs.org/en/download">Node.js 22 or newer</a> on the same Windows PC. Run <code>node --version</code> in PowerShell to check.</p>
         <p>If you downloaded the ZIP, right-click it and select <strong>Extract All</strong>. Keep the extracted files together in a permanent folder. Open <strong>INSTALL.html</strong> there so this guide can calculate your server path.</p>
+        <p>Upgrading from version 0.1? <a href="#remove">Replace the old plugin and server</a> before pairing.</p>
       </section>
       <section id="install">
         <h2><span>1</span> Install the ONLYOFFICE plugin</h2>
         <ol>
           <li>Open a blank text document in ONLYOFFICE. Choose <strong>Plugins → Plugin Manager → Install plugin manually</strong> at the bottom left.</li>
           <li>Select <code>Clippendence-Day.plugin</code> and click <strong>Open</strong>. Leave the .plugin file intact.</li>
-          <li>Close Plugin Manager. Type <strong>the launch is friday</strong> and highlight the sentence. Open <strong>Plugins → Clippendence Day</strong> and click <strong>Preview selection</strong>.</li>
+          <li>Close Plugin Manager. Turn on <strong>Plugins → Background plugins → Clippendence Day</strong>. You only need to do this once.</li>
+          <li>Type <strong>the launch is friday</strong> and highlight the sentence. Open the paperclip on the right edge of the editor and click <strong>Preview selection</strong>.</li>
         </ol>
         <p class="check">The sentence should appear in the sidebar. This check works locally before pairing.</p>
       </section>
@@ -111,40 +115,75 @@ codex mcp get clippendence-day</pre>
         </details>
       </section>
       <section id="pair">
-        <h2><span>3</span> Pair a file</h2>
-        <p>In a local Codex chat, send this request.</p>
+        <h2><span>3</span> Pair this computer</h2>
+        <p>Send this request in the local Codex chat you want to use with ONLYOFFICE.</p>
         <div class="prompt" id="pairPrompt">Call get_pairing_code on clippendence-day and show me just the code.</div>
         <button data-source="pairPrompt">Copy request</button>
-        <p>Return to the sidebar. Enter <strong>Test draft</strong> as the file name, paste the code into <strong>Pairing code</strong> and click <strong>Connect this file</strong>. Each code works once and expires in five minutes.</p>
-        <p class="check">Look for “Connected. Waiting for a request.”</p>
-        <p>While connected, the assistant can request your current selection, including hidden cells inside a selected range. Your model provider may receive the result. Use <strong>Disconnect</strong> before switching to sensitive content.</p>
+        <ol>
+          <li>Return to the paperclip sidebar. Replace the suggested name with <strong>Test draft</strong> for this exercise. The label helps Codex identify the file.</li>
+          <li>Leave <strong>Remember this computer</strong> checked. Paste the code into <strong>Pairing code</strong> and choose <strong>Pair and share</strong>. Each code works once and expires in five minutes.</li>
+        </ol>
+        <p class="check">Look for a green connection indicator in the sidebar.</p>
+        <p>Remembering a pairing requires local storage and Web Crypto. If either is unavailable or you clear the checkbox, use a fresh code for each file and after restarting the server.</p>
+        <p>While a file is shared, Codex can request your current selection, including hidden cells inside a selected range. Your model provider may receive the result. Choose <strong>Stop sharing</strong> before selecting sensitive content.</p>
       </section>
       <section id="test">
-        <h2><span>4</span> Test a suggestion</h2>
+        <h2><span>4</span> Test two files</h2>
         <p>Highlight the original sentence again. In the same Codex chat, send this request.</p>
         <div class="prompt" id="testPrompt">Use list_documents to find Test draft. Call read_selection, correct its capitalization and punctuation, then use propose_text to send the correction to Test draft.</div>
         <button data-source="testPrompt">Copy request</button>
         <p>Expect <strong>The launch is Friday.</strong> in the sidebar. Check which text is selected, then choose <strong>Paste at current selection</strong> or <strong>Dismiss</strong>. Paste targets the current selection, even if you moved it. Save in ONLYOFFICE as usual.</p>
-        <p>For another file, repeat step 3 with a fresh code and a distinct name. In a spreadsheet select one rectangle of up to 1,000 cells. On a slide select text inside a text box. In a PDF select text on a page with a text layer. Viewer mode lets you copy suggestions.</p>
+        <p>Leave Test draft open. Create a blank spreadsheet, enter <strong>42</strong> in A1 and select that cell. Open the paperclip sidebar, check the suggested name and click <strong>Share this file</strong>. In the same chat, try this request.</p>
+        <div class="prompt" id="secondPrompt">Call list_documents and show the shared file labels. Read the selection in my spreadsheet and tell me the cell address and value.</div>
+        <button data-source="secondPrompt">Copy request</button>
+        <p class="check">With a remembered pairing, both files should appear and Codex should report A1 and 42 without a second code.</p>
+        <p>In a spreadsheet select one rectangle of up to 1,000 cells. On a slide select text inside a text box. In a PDF select text on a page with a text layer. Viewer mode lets you copy suggestions.</p>
         <p>For a form, enable <strong>Share form field names and types</strong> before requesting <code>list_form_fields</code>. The field list excludes answers. The separate selection tool can read highlighted answers.</p>
+      </section>
+      <section id="sharing">
+        <h2>Sharing controls</h2>
+        <p>Choose a mode for all supported files in this ONLYOFFICE profile. Shared files appear by label and type. Codex reads content on request. The background plugin keeps running when you collapse the sidebar.</p>
+        <dl>
+          <dt>Manual · default</dt>
+          <dd>Choose <strong>Share this file</strong> in each additional file. The sidebar suggests a filename where available. You can edit it.</dd>
+          <dt>Automatic · opt-in</dt>
+          <dd>Share open and newly opened files when the editor supplies a name. If a file has no detected name, give it a label and share it manually.</dd>
+          <dt>Private</dt>
+          <dd>Keep sharing off until you change modes.</dd>
+        </dl>
+        <p>Use <strong>Pause all sharing</strong> to take a break and <strong>Resume sharing</strong> to continue. Use <strong>Stop sharing</strong> to disconnect one open file.</p>
+        <p><strong>Exclude this file</strong> matches the editor type and filename. Two files with the same name in separate folders can both be excluded. Check the exclusion again after renaming a file.</p>
+      </section>
+      <section id="sessions">
+        <h2>Sessions and devices</h2>
+        <p>One local session receives shared files from this profile at a time. To identify the intended session, send this request in that chat and match the result in the sidebar’s session picker.</p>
+        <div class="prompt" id="sessionPrompt">Call get_session_info on clippendence-day and show me the session name.</div>
+        <button data-source="sessionPrompt">Copy request</button>
+        <p>After a full restart, a single new session can reconnect automatically. If several sessions are available or an unselected session stays open when the selected one closes, choose the destination yourself. Pause sharing before switching clients if you need to verify the destination first.</p>
+        <p>Open <strong>Manage devices</strong> to review pairings. Choose <strong>Forget this computer</strong> to revoke this pairing. If Codex is offline, this removes the local key only. Ask Codex to call <code>list_paired_devices</code>, check the device ID and request <code>forget_device</code> for that ID to finish revocation. You will need a new code to pair again.</p>
       </section>
       <section id="help">
         <h2>Troubleshooting</h2>
         <dl>
           <dt>Plugin missing or stuck at “Waiting for ONLYOFFICE”</dt>
-          <dd>Open a document in Desktop Editors, check the Installed tab in Plugin Manager, then reopen the document. If necessary, reinstall the .plugin file. The Visio Diagram Viewer has no live sidebar.</dd>
+          <dd>Check the Installed tab in Plugin Manager and enable Clippendence Day under <strong>Plugins → Background plugins</strong>. Reopen the document and look for the paperclip on the right. The Visio Diagram Viewer has no live sidebar.</dd>
           <dt>Codex cannot find the tools</dt>
           <dd>Check that the server is enabled under MCP servers on this PC. If you moved the folder, update the argument. If Codex cannot find Node, use the full path from <code>(Get-Command node.exe).Source</code> as the command and restart the server.</dd>
-          <dt>Pairing expired or the document list is empty</dt>
-          <dd>Request a new code from the same local Codex session. Restarting the server ends its connections. Pair each file again after a restart.</dd>
+          <dt>Pairing code expired</dt>
+          <dd>Request a new code from your intended local Codex session. Use it within five minutes.</dd>
+          <dt>The document list is empty</dt>
+          <dd>Check the session name, sharing mode, pauses and file exclusions. In Manual mode, click <strong>Share this file</strong>. If you upgraded from 0.1, confirm you replaced both the plugin and server, then restart Codex.</dd>
+          <dt>The remembered server cannot be found</dt>
+          <dd>Start a local Codex session under the same Windows user. Discovery uses <code>127.0.0.1</code> on port <code>43218</code>. If another service uses this port, set <code>CLIPPENDENCE_DISCOVERY_PORT</code> consistently on all Clippendence Day servers before pairing and restart them.</dd>
           <dt>Empty selection or paste unavailable</dt>
           <dd>Select editable text or a smaller range. Scanned pages may contain only images. In a protected file, copy the suggestion into an editable destination.</dd>
         </dl>
       </section>
       <section id="remove">
         <h2>Update or remove</h2>
-        <p>Disconnect open files and save your work. In <strong>Plugins → Plugin Manager → Installed</strong>, select <strong>Remove</strong> on the Clippendence Day card.</p>
-        <p>To update, replace the server file in its existing location, install the new .plugin package and restart the MCP server. To uninstall, also remove the server in MCP settings or run <code>codex mcp remove clippendence-day</code> in PowerShell.</p>
+        <p>Save your work and stop sharing open files. When uninstalling, use <strong>Forget this computer</strong> first if you have a remembered pairing. In <strong>Plugins → Plugin Manager → Installed</strong>, select <strong>Remove</strong> on the Clippendence Day card.</p>
+        <p>To update, replace the server file in its existing location, <a href="#install">install and enable the new plugin</a> and restart Codex. Keep the existing MCP settings if the server path stays the same. Version 0.1 connections require a new code for the first remembered pairing.</p>
+        <p>To uninstall, remove the server in MCP settings or run <code>codex mcp remove clippendence-day</code> in PowerShell. Keep pairing keys private. The plugin stores settings in your local ONLYOFFICE profile and the server stores state in <code>%LOCALAPPDATA%\Clippendence Day\state</code>.</p>
       </section>
       <footer>
         <strong>© 2026 FamousAspect</strong> · <a href="https://famousaspect.com/">Website</a> ·

@@ -3,11 +3,12 @@ import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import test from 'node:test';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { connectClient, openSocket, pair, receive, respond, serverPath } from './support.mjs';
+import { connectClient, openSocket, pair, receive, respond, serverPath, testEnvironment } from './support.mjs';
 
 test('pairing, idle connections and stalled requests expire on schedule', async t => {
   const child = fork(serverPath, [], {
     execArgv: ['--import', new URL('./clock.mjs', import.meta.url).href],
+    env: { ...process.env, ...await testEnvironment() },
     stdio: ['pipe', 'pipe', 'inherit', 'ipc'], windowsHide: true
   });
   t.after(() => child.kill());
