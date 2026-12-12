@@ -42,17 +42,19 @@ const notices = await Promise.all([...packages].sort().map(async directory => {
   const root = new URL(directory, import.meta.url);
   const pkg = JSON.parse(await readFile(new URL('package.json', root), 'utf8'));
   const heading = [pkg.name, pkg.version, pkg.license].join(' ');
-  try {
-    const license = await readFile(new URL('LICENSE', root), 'utf8');
-    return heading + '\n' + license.trim();
-  } catch (error) {
-    if (error.code !== 'ENOENT' || !pkg.author || !pkg.license) throw error;
-    return heading + '\n' + (pkg.author.name || pkg.author);
-  }
+  // The 3.1.0 tarball omits https://github.com/nodable/val-parsers/blob/main/LICENSE.
+  const path = pkg.name === '@nodable/entities' && pkg.version === '3.1.0'
+    ? new URL('third-party/nodable-entities.LICENSE', import.meta.url)
+    : new URL('LICENSE', root);
+  const license = await readFile(path, 'utf8');
+  return heading + '\nhttps://www.npmjs.com/package/' + pkg.name + '/v/' + pkg.version +
+    '\n\n' + license.trim().replaceAll('\r\n', '\n');
 }));
 const [bundle] = server.outputFiles;
-const comments = notices.join('\n\n').replace(/^/gm, '// ');
-const serverText = bundle.text + '\n' + comments + '\n';
+const projectLicense = await readFile(new URL('LICENSE', import.meta.url), 'utf8');
+const thirdParty = 'Clippendence Day — third-party licenses\n\n' + notices.join('\n\n') + '\n';
+const asComments = text => text.trimEnd().split(/\r?\n/).map(line => '// ' + line).join('\n');
+const serverText = asComments(projectLicense) + '\n\n' + bundle.text + '\n' + asComments(thirdParty) + '\n';
 const out = new URL('./dist/', import.meta.url);
 const [template, icon, plugin] = await Promise.all([
   readFile(new URL('./guide/windows.html', import.meta.url), 'utf8'),
@@ -62,10 +64,14 @@ const [template, icon, plugin] = await Promise.all([
 const guide = template.replace('{{ICON}}', icon);
 const archive = zipSync({
   'INSTALL.html': Buffer.from(guide),
+  'LICENSE.txt': Buffer.from(projectLicense),
+  'THIRD_PARTY_NOTICES.txt': Buffer.from(thirdParty),
   'Clippendence-Day.plugin': plugin,
   'clippendence-day.mjs': Buffer.from(serverText)
 });
 await writeFile(bundle.path, serverText);
 await writeFile(new URL('INSTALL.html', out), guide);
+await writeFile(new URL('LICENSE.txt', out), projectLicense);
+await writeFile(new URL('THIRD_PARTY_NOTICES.txt', out), thirdParty);
 await writeFile(new URL('Clippendence-Day-Windows.zip', out), archive);
 console.log('Built the server, plugin, installation guide and Windows ZIP in dist/');

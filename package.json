@@ -1,6 +1,8 @@
 {
   "name": "clippendence-day",
   "version": "0.1.0",
+  "author": "FamousAspect (https://famousaspect.com/)",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {

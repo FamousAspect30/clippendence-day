@@ -1,5 +1,7 @@
 # Clippendence Day
 
+Created by **FamousAspect** · [Website](https://famousaspect.com/) · [X](https://x.com/famousaspect) · [LinkedIn](https://www.linkedin.com/in/famousaspect/)
+
 Use one local MCP server to work with several open files in ONLYOFFICE Desktop Editors. Give each file a short name in the sidebar. Your assistant can then read a selection in one file and suggest text in another. You choose where to paste it.
 
 **Installing on Windows?** Extract `Clippendence-Day-Windows.zip` into a permanent folder, then open `INSTALL.html` in your browser. The guide calculates the server path and includes copyable pairing and test requests.
@@ -26,7 +28,7 @@ npm.cmd ci --ignore-scripts
 npm.cmd run build
 ```
 
-The build creates `dist/Clippendence-Day-Windows.zip` and its three contents in `dist`. The portable MCP server, `clippendence-day.mjs`, includes its npm dependencies. The companion `Clippendence-Day.plugin` runs inside ONLYOFFICE. Open `INSTALL.html` alongside them for step-by-step setup. After changing the plugin, run the full build to refresh the ZIP.
+The build creates `dist/Clippendence-Day-Windows.zip` and its contents in `dist`. The portable MCP server, `clippendence-day.mjs`, includes its npm dependencies. The companion `Clippendence-Day.plugin` runs inside ONLYOFFICE. Open `INSTALL.html` alongside them for step-by-step setup. After changing the plugin, run the full build to refresh the ZIP.
 
 ## Connect on Windows
 
@@ -87,3 +89,9 @@ try { npm.cmd test } finally { Remove-Item Env:CLIPPENDENCE_TEST_SERVER }
 | `test/diagram.test.mjs` | Optional diagram tool, six Visio formats, file changes, malformed input and size limits |
 
 To isolate a failure, run a single file, for example `node --test test/server.test.mjs`. The sidebar tests simulate the ONLYOFFICE host API and controls. For a desktop integration check, use the two-file example above with sample files and confirm the suggestion reaches the correct slide and appears only after you choose Paste.
+
+## License and attribution
+
+Copyright © 2026 FamousAspect. Clippendence Day is licensed under the [MIT License](LICENSE). Keep the copyright and permission notices with copies or substantial portions of the software.
+
+The bundled server includes the [third-party notices](THIRD_PARTY_NOTICES.txt) for its dependencies. The plugin loads the SDK provided by [ONLYOFFICE Desktop Editors](https://github.com/ONLYOFFICE/DesktopEditors).
