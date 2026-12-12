@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Clippendence Day • Windows installation guide</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.55 Inter, "Segoe UI", sans-serif; color: #162f4d; background: #faf9f5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .wrap { width: min(900px, 91%); margin: auto; }
+    header { background: #152e4d; color: #fffdf8; border-bottom: 5px solid #e76147; padding: 35px 0 28px; }
+    header .wrap { display: flex; align-items: center; gap: 18px; }
+    h1 { font-size: clamp(26px, 5vw, 42px); letter-spacing: -.04em; margin: 0; line-height: 1.16; }
+    header p { margin: 5px 0 0; font-size: 15px; color: #d2e3f5; }
+    main { display: grid; grid-template-columns: 165px minmax(0,1fr); column-gap: 42px; padding-bottom: 36px; }
+    nav { position: sticky; top: 1em; align-self: start; display: grid; gap: 10px; margin-top: 28px; font-size: 14px; }
+    nav a { color: #354e65; text-decoration: none; }
+    nav a:hover { text-decoration: underline; }
+    section { padding: 23px 0; border-bottom: 1px solid #ccd5dc; }
+    h2 { margin: 0 0 12px; font-size: 23px; letter-spacing: -.025em; }
+    h2 span { color: #b23524; margin-right: .35em; }
+    p,ol,dl { margin: 10px 0 0; }
+    ol { padding-left: 1.4em; }
+    li + li { margin-top: 8px; }
+    a { color: #125584; text-underline-offset: 3px; }
+    code,pre { font: .91em/1.5 "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
+    code { background: #e8eef3; padding: 2px 4px; border-radius: 4px; }
+    .box { background: white; border: 1px solid #cad4de; border-radius: 9px; margin: 14px 0; overflow: hidden; }
+    .box div { display: grid; grid-template-columns: 98px 1fr; padding: 10px 14px; gap: 8px; }
+    .box div + div { border-top: 1px solid #e1e6eb; }
+    .box code { padding: 0; background: none; }
+    dt { font-weight: 650; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    .prompt { padding: 12px 14px; border-left: 3px solid #ca4b34; background: #fff; margin: 12px 0; }
+    .check { color: #156358; font-weight: 600; }
+    button { cursor: pointer; border: 1px solid #a5b4c2; color: #163453; background: white; padding: 6px 11px; border-radius: 6px; font: 600 13px Inter, "Segoe UI", sans-serif; }
+    button:hover { background: #edf3fa; }
+    dd button { display: block; margin-top: 7px; }
+    summary { cursor: pointer; font-weight: 600; }
+    details { margin-top: 15px; }
+    pre { white-space: pre-wrap; padding: 12px; color: white; background: #152e4d; border-radius: 7px; }
+    #help dt { margin-top: 14px; }
+    footer { padding-top: 18px; font-size: 14px; color: #46617a; }
+    @media(max-width:760px) {
+      main { display: block; }
+      nav { position: static; display: flex; flex-wrap: wrap; margin: 15px 0 0; gap: 6px 18px; }
+      .box div { grid-template-columns: 1fr; gap: 3px; }
+    }
+    @media print {
+      nav,button { display: none !important; }
+      main { display: block; }
+      body,header,header p,pre { color: #162f4d; background: white; font-size: 10pt; }
+      .wrap { width: 100%; }
+      header,section { padding: 9px 0; }
+      header img { display: none; }
+      h1 { font-size: 24pt; }
+      h2 { font-size: 14pt; }
+      section,.box { break-inside: avoid; }
+      #pair { break-before: page; }
+    }
+  </style>
+</head>
+<body>
+  <header><div class="wrap">
+    <img width="52" height="52" alt="" src="data:image/png;base64,{{ICON}}">
+    <div><h1>Clippendence Day</h1><p>Windows installation guide · ONLYOFFICE Desktop Editors and Codex</p></div>
+  </div></header>
+  <main class="wrap">
+    <nav aria-label="Installation steps">
+      <a href="#start">Before you start</a>
+      <a href="#install">1. Install the plugin</a>
+      <a href="#server">2. Set up Codex</a>
+      <a href="#pair">3. Pair a file</a>
+      <a href="#test">4. Test a suggestion</a>
+      <a href="#help">Troubleshooting</a>
+      <a href="#remove">Update or remove</a>
+    </nav>
+    <article>
+      <section id="start">
+        <h2>Before you start</h2>
+        <p>Use ONLYOFFICE Desktop Editors 10, a local Codex client (the ChatGPT desktop app or Codex CLI), and <a href="https://nodejs.org/en/download">Node.js 22 or newer</a> on the same Windows PC. Run <code>node --version</code> in PowerShell to check.</p>
+        <p>If you downloaded the ZIP, right-click it and select <strong>Extract All</strong>. Keep the extracted files together in a permanent folder. Open <strong>INSTALL.html</strong> there so this guide can calculate your server path.</p>
+      </section>
+      <section id="install">
+        <h2><span>1</span> Install the ONLYOFFICE plugin</h2>
+        <ol>
+          <li>Open a blank text document in ONLYOFFICE. Choose <strong>Plugins → Plugin Manager → Install plugin manually</strong> at the bottom left.</li>
+          <li>Select <code>Clippendence-Day.plugin</code> and click <strong>Open</strong>. Leave the .plugin file intact.</li>
+          <li>Close Plugin Manager. Type <strong>the launch is friday</strong> and highlight the sentence. Open <strong>Plugins → Clippendence Day</strong> and click <strong>Preview selection</strong>.</li>
+        </ol>
+        <p class="check">The sentence should appear in the sidebar. This check works locally before pairing.</p>
+      </section>
+      <section id="server">
+        <h2><span>2</span> Connect Codex to the server</h2>
+        <p>Switch to the ChatGPT desktop app. Go to <strong>Settings → MCP servers → Add server</strong> and enter these settings for your local computer. Codex starts the server for you.</p>
+        <dl class="box">
+          <div><dt>Name</dt><dd><code>clippendence-day</code></dd></div>
+          <div><dt>Transport</dt><dd><code>STDIO</code></dd></div>
+          <div><dt>Command</dt><dd><code>node</code></dd></div>
+          <div><dt>Argument</dt><dd><code id="path">Full Windows path to clippendence-day.mjs in your extracted folder</code><button id="copyPath" hidden data-source="path">Copy path</button></dd></div>
+        </dl>
+        <p>Use the full path as <strong>one argument</strong>, including spaces, without surrounding quotes. Confirm the path points to the server beside this guide. Choose <strong>Save</strong>, then <strong>Restart</strong>.</p>
+        <details>
+          <summary>Alternative setup using the Codex CLI</summary>
+          <p>Use this method once if you prefer the command line. Open PowerShell in the extracted folder and run</p>
+          <pre>$server = (Resolve-Path -LiteralPath .\clippendence-day.mjs).Path
+codex mcp add clippendence-day -- node "$server"
+codex mcp get clippendence-day</pre>
+          <p>Confirm that the command and path match the table. Restart your local Codex session.</p>
+        </details>
+      </section>
+      <section id="pair">
+        <h2><span>3</span> Pair a file</h2>
+        <p>In a local Codex chat, send this request.</p>
+        <div class="prompt" id="pairPrompt">Call get_pairing_code on clippendence-day and show me just the code.</div>
+        <button data-source="pairPrompt">Copy request</button>
+        <p>Return to the sidebar. Enter <strong>Test draft</strong> as the file name, paste the code into <strong>Pairing code</strong> and click <strong>Connect this file</strong>. Each code works once and expires in five minutes.</p>
+        <p class="check">Look for “Connected. Waiting for a request.”</p>
+        <p>While connected, the assistant can request your current selection, including hidden cells inside a selected range. Your model provider may receive the result. Use <strong>Disconnect</strong> before switching to sensitive content.</p>
+      </section>
+      <section id="test">
+        <h2><span>4</span> Test a suggestion</h2>
+        <p>Highlight the original sentence again. In the same Codex chat, send this request.</p>
+        <div class="prompt" id="testPrompt">Use list_documents to find Test draft. Call read_selection, correct its capitalization and punctuation, then use propose_text to send the correction to Test draft.</div>
+        <button data-source="testPrompt">Copy request</button>
+        <p>Expect <strong>The launch is Friday.</strong> in the sidebar. Check which text is selected, then choose <strong>Paste at current selection</strong> or <strong>Dismiss</strong>. Paste targets the current selection, even if you moved it. Save in ONLYOFFICE as usual.</p>
+        <p>For another file, repeat step 3 with a fresh code and a distinct name. In a spreadsheet select one rectangle of up to 1,000 cells. On a slide select text inside a text box. In a PDF select text on a page with a text layer. Viewer mode lets you copy suggestions.</p>
+        <p>For a form, enable <strong>Share form field names and types</strong> before requesting <code>list_form_fields</code>. The field list excludes answers. The separate selection tool can read highlighted answers.</p>
+      </section>
+      <section id="help">
+        <h2>Troubleshooting</h2>
+        <dl>
+          <dt>Plugin missing or stuck at “Waiting for ONLYOFFICE”</dt>
+          <dd>Open a document in Desktop Editors, check the Installed tab in Plugin Manager, then reopen the document. If necessary, reinstall the .plugin file. The Visio Diagram Viewer has no live sidebar.</dd>
+          <dt>Codex cannot find the tools</dt>
+          <dd>Check that the server is enabled under MCP servers on this PC. If you moved the folder, update the argument. If Codex cannot find Node, use the full path from <code>(Get-Command node.exe).Source</code> as the command and restart the server.</dd>
+          <dt>Pairing expired or the document list is empty</dt>
+          <dd>Request a new code from the same local Codex session. Restarting the server ends its connections. Pair each file again after a restart.</dd>
+          <dt>Empty selection or paste unavailable</dt>
+          <dd>Select editable text or a smaller range. Scanned pages may contain only images. In a protected file, copy the suggestion into an editable destination.</dd>
+        </dl>
+      </section>
+      <section id="remove">
+        <h2>Update or remove</h2>
+        <p>Disconnect open files and save your work. In <strong>Plugins → Plugin Manager → Installed</strong>, select <strong>Remove</strong> on the Clippendence Day card.</p>
+        <p>To update, replace the server file in its existing location, install the new .plugin package and restart the MCP server. To uninstall, also remove the server in MCP settings or run <code>codex mcp remove clippendence-day</code> in PowerShell.</p>
+      </section>
+      <footer>Official references · <a href="https://api.onlyoffice.com/docs/desktop-editors/usage-api/adding-plugins">ONLYOFFICE plugins</a> · <a href="https://developers.openai.com/codex/mcp/">Codex MCP setup</a></footer>
+    </article>
+  </main>
+  <script>
+    if (location.protocol === 'file:' && /^\/[a-z]:\//i.test(location.pathname)) {
+      const server = new URL('clippendence-day.mjs', location.href);
+      document.getElementById('path').textContent = decodeURIComponent(server.pathname.slice(1)).replaceAll('/', '\\');
+      document.getElementById('copyPath').hidden = false;
+    }
+    for (const button of document.querySelectorAll('[data-source]')) {
+      const label = button.textContent;
+      button.addEventListener('click', async () => {
+        const source = document.getElementById(button.dataset.source);
+        try {
+          await navigator.clipboard.writeText(source.textContent);
+          button.textContent = 'Copied';
+        } catch {
+          const selection = window.getSelection();
+          selection.selectAllChildren(source);
+          button.textContent = 'Press Ctrl+C';
+        }
+        setTimeout(() => { button.textContent = label; }, 2500);
+      });
+    }
+  </script>
+</body>
+</html>

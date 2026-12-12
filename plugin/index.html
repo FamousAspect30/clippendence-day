@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clippendence Day</title>
+  <link rel="stylesheet" href="panel.css">
+  <script src="../v1/plugins.js"></script>
+</head>
+<body>
+  <header>
+    <img src="clip@2x.png" width="34" height="34" alt="">
+    <div><strong>Clippendence Day</strong><div id="editor">Opening editor…</div></div>
+  </header>
+  <main>
+    <form id="pair">
+      <section id="local">
+        <button id="preview" class="secondary" type="button" disabled>Preview selection</button>
+        <div id="snapshot" hidden>
+          <strong id="where"></strong>
+          <pre id="sample"></pre>
+          <p>Local preview only. Click again to refresh.</p>
+        </div>
+      </section>
+      <label for="label">Name for this file</label>
+      <input id="label" required maxlength="80" placeholder="e.g. Budget draft">
+      <label for="code">Pairing code</label>
+      <input id="code" required type="password" autocomplete="off" placeholder="Paste code">
+      <p>Ask your assistant for a Clippendence Day pairing code. Use it once within five minutes.</p>
+      <p id="scope"></p>
+      <button id="connect" disabled>Connect this file</button>
+    </form>
+    <section id="connected" hidden>
+      <strong id="file"></strong>
+      <p id="access"></p>
+      <label id="fields" hidden><input type="checkbox" id="allowFields"> Share form field names and types</label>
+      <button class="secondary" id="disconnect">Disconnect</button>
+    </section>
+    <p role="status" id="status" aria-live="polite">Waiting for ONLYOFFICE…</p>
+    <section id="suggestion" hidden>
+      <label for="draft">Suggested text</label>
+      <textarea id="draft" rows="8" readonly></textarea>
+      <p id="instruction"></p>
+      <button id="paste">Paste at current selection</button>
+      <button class="secondary" id="dismiss">Dismiss</button>
+    </section>
+  </main>
+  <script src="editor.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

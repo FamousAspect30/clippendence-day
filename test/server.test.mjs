@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { basename } from 'node:path';
+import test from 'node:test';
+import { openSocket, pair, receive, respond, serverPath, startServer } from './support.mjs';
+
+test('starts with five scoped tools and an empty document list', async t => {
+  const { client, call, value } = await startServer(t);
+  assert.equal(client.getServerVersion().name, 'clippendence-day');
+  const { tools } = await client.listTools();
+  assert.deepEqual(tools.map(tool => tool.name).sort(), [
+    'get_pairing_code', 'list_documents', 'list_form_fields', 'propose_text', 'read_selection'
+  ]);
+  for (const tool of tools) assert.equal(tool.inputSchema.additionalProperties, false);
+  assert.deepEqual(await value('list_documents'), { documents: [] });
+  assert.equal((await call('read_diagram')).isError, true);
+  const missing = await call('read_selection', { id: 'missing' });
+  assert.equal(missing.isError, true);
+  assert.match(missing.content[0].text, /not connected/i);
+});
+
+test('invalid startup arguments fail before opening a session', () => {
+  for (const args of [['--diagram'], ['--unknown', 'diagram.vsdx']]) {
+    const result = spawnSync(process.execPath, [serverPath, ...args], {
+      timeout: 5000, encoding: 'utf8', windowsHide: true
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.ok(result.stderr.includes(`Usage: node ${basename(serverPath)} [--diagram filePath]`));
+    assert.equal(result.stdout, '');
+  }
+});
+
+test('rejects malformed handshakes without consuming a valid code or registering a file', async t => {
+  const { value } = await startServer(t);
+  const { code } = await value('get_pairing_code');
+  assert.match(code, /^\d+-[a-f0-9]{24}$/);
+  const hello = { type: 'pair', code, editor: 'word', label: 'Letter' };
+  const invalid = [
+    '{', Buffer.from('binary'), 'x'.repeat(256 * 1024 + 1),
+    JSON.stringify({ ...hello, code: 'incorrect' }),
+    JSON.stringify({ ...hello, editor: 'diagram' }),
+    JSON.stringify({ ...hello, label: '   ' }),
+    JSON.stringify({ ...hello, extra: true })
+  ];
+  for (const payload of invalid) {
+    const socket = await openSocket(code);
+    const closed = once(socket, 'close');
+    socket.send(payload);
+    await closed;
+  }
+  assert.deepEqual(await value('list_documents'), { documents: [] });
+  const { id } = await pair(code, 'word', '  Letter  ');
+  const replay = await openSocket(code);
+  const closed = once(replay, 'close');
+  replay.send(JSON.stringify(hello));
+  await closed;
+  assert.deepEqual(await value('list_documents'), {
+    documents: [{ id, editor: 'word', label: 'Letter' }]
+  });
+});
+
+test('rejects invalid arguments before dispatch and preserves a maximum-length proposal', async t => {
+  const { call, value } = await startServer(t);
+  const { id, socket } = await pair((await value('get_pairing_code')).code, 'slide', 'Deck');
+  const invalid = [
+    ['get_pairing_code', { code: 'override' }],
+    ['read_selection', {}],
+    ['read_selection', { id: '' }],
+    ['read_selection', { id, range: 'A1' }],
+    ['list_form_fields', { id }],
+    ['propose_text', { id, text: '' }],
+    ['propose_text', { id, text: 1 }],
+    ['propose_text', { id, text: 'x'.repeat(8001) }]
+  ];
+  const received = [];
+  socket.on('message', data => received.push(JSON.parse(data)));
+  for (const [name, args] of invalid) assert.equal((await call(name, args)).isError, true, name);
+  const text = 'Résumé\n日付 👋'.padEnd(8000, 'x');
+  const staged = value('propose_text', { id, text });
+  const request = await receive(socket);
+  assert.equal(received.length, 1);
+  assert.equal(request.action, 'propose_text');
+  assert.equal(request.text, text);
+  respond(socket, request, { staged: true, applied: false });
+  assert.deepEqual(await staged, { staged: true, applied: false });
+});
+
+test('routes overlapping calls by document and request ID, including reversed replies', async t => {
+  const { value } = await startServer(t);
+  const first = await value('get_pairing_code');
+  const second = await value('get_pairing_code');
+  assert.notEqual(first.code, second.code);
+  const sheet = await pair(first.code, 'cell', 'Draft');
+  const word = await pair(second.code, 'word', 'Draft');
+  assert.notEqual(sheet.id, word.id);
+  const read = value('read_selection', { id: sheet.id });
+  const selection = await receive(sheet.socket);
+  const nextRead = value('read_selection', { id: sheet.id });
+  const nextSelection = await receive(sheet.socket);
+  assert.notEqual(selection.requestId, nextSelection.requestId);
+  const stage = value('propose_text', { id: word.id, text: 'Draft' });
+  const proposal = await receive(word.socket);
+
+  // Even knowing another document's request ID must not let this editor answer it.
+  respond(word.socket, selection, { text: 'wrong document' });
+  respond(word.socket, proposal, { staged: true });
+  assert.deepEqual(await stage, { staged: true });
+  respond(sheet.socket, nextSelection, { values: 'newer' });
+  assert.deepEqual(await nextRead, { values: 'newer' });
+  respond(sheet.socket, nextSelection, { values: 'duplicate' });
+  respond(sheet.socket, selection, { values: 'first' });
+  assert.deepEqual(await read, { values: 'first' });
+});
+
+test('reports invalid results and editor errors, then handles a successful retry', async t => {
+  const { call, value } = await startServer(t);
+  const { id, socket } = await pair((await value('get_pairing_code')).code, 'pdf', 'Invoice');
+  for (const result of [null, [], 'text']) {
+    const read = call('read_selection', { id });
+    respond(socket, await receive(socket), result);
+    const response = await read;
+    assert.equal(response.isError, true);
+    assert.match(response.content[0].text, /Invalid response/);
+  }
+  const denied = call('list_form_fields', { id });
+  const request = await receive(socket);
+  socket.send(JSON.stringify({ type: 'result', requestId: request.requestId, error: 'Permission denied' }));
+  const error = await denied;
+  assert.equal(error.isError, true);
+  assert.deepEqual(JSON.parse(error.content[0].text), { error: 'Permission denied' });
+  const retry = value('list_form_fields', { id });
+  respond(socket, await receive(socket), { fields: [], total: 0 });
+  assert.deepEqual(await retry, { fields: [], total: 0 });
+});
+
+test('disconnect clears all pending calls and old IDs stay invalid after reconnecting', async t => {
+  const { call, value, client } = await startServer(t);
+  const { id, socket } = await pair((await value('get_pairing_code')).code, 'cell', 'Budget');
+  assert.equal((await call('list_form_fields', { id })).isError, true);
+  const read = call('read_selection', { id });
+  await receive(socket);
+  const edit = call('propose_text', { id, text: 'draft' });
+  await receive(socket);
+  socket.close();
+  for (const result of await Promise.all([read, edit])) {
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /disconnect/i);
+  }
+  assert.deepEqual(await value('list_documents'), { documents: [] });
+  const next = await pair((await value('get_pairing_code')).code, 'cell', 'Budget');
+  assert.notEqual(next.id, id);
+  assert.equal((await call('read_selection', { id })).isError, true);
+  const closed = once(next.socket, 'close');
+  await client.close();
+  await closed;
+});
