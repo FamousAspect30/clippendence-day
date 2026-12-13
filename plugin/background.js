@@ -12,7 +12,7 @@
       type: "panelRight", isVisual: true, isActivated: false, isCanDocked: false,
       isViewer: true, isDisplayedInViewer: true,
       EditorsSupport: ["word", "cell", "slide", "pdf"],
-      icons: ["clip.png", "clip@2x.png"], buttons: []
+      icons: ["resources/light/icon.png", "resources/light/icon@2x.png"], buttons: []
     });
   };
   plugin.button = (id, windowId) => {

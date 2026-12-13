@@ -2,18 +2,51 @@
   "name": "Clippendence Day",
   "offered": "FamousAspect, LLC",
   "guid": "asc.{AC02867D-C632-43A8-B256-290E422212B3}",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "variations": [
     {
-      "description": "By FamousAspect, LLC. Create local files through MCP. Pair once to read selections and edit shared files directly in ONLYOFFICE.",
-      "EditorsSupport": ["word", "cell", "slide", "pdf"],
+      "description": "By FamousAspect, LLC. Connect a local MCP assistant to ONLYOFFICE Desktop Editors. Requires the Clippendence Day server. Edit shared files directly, preserving their styles.",
+      "EditorsSupport": [
+        "word",
+        "cell",
+        "slide",
+        "pdf"
+      ],
       "url": "background.html",
-      "icons": ["clip.png", "clip@2x.png"],
+      "icons": "resources/%theme-type%(light|dark)/icon%scale%(default).%extension%(png)",
       "type": "background",
       "isViewer": true,
       "isDisplayedInViewer": true,
       "initDataType": "none",
-      "buttons": []
+      "buttons": [],
+      "store": {
+        "background": {
+          "light": "#F7F9FC",
+          "dark": "#112338"
+        },
+        "categories": [
+          "work",
+          "devTools"
+        ],
+        "icons": {
+          "light": "resources/store/icons/light",
+          "dark": "resources/store/icons/dark"
+        },
+        "screenshots": [
+          "resources/store/screenshots/live.png",
+          "resources/store/screenshots/pairing.png"
+        ]
+      },
+      "descriptionLocale": {
+        "es": "FamousAspect, LLC. Conecta tu asistente MCP local a ONLYOFFICE Desktop Editors. Requiere el servidor Clippendence Day.",
+        "fr": "FamousAspect, LLC. Reliez votre assistant MCP local à ONLYOFFICE Desktop Editors avec le serveur Clippendence Day.",
+        "de": "FamousAspect, LLC. Verbinden Sie Ihren lokalen MCP-Assistenten über den Clippendence Day-Server mit ONLYOFFICE Desktop Editors.",
+        "pt": "FamousAspect, LLC. Conecte o seu assistente MCP local ao ONLYOFFICE Desktop Editors com o servidor Clippendence Day.",
+        "ja": "FamousAspect, LLC。ローカルの MCP アシスタントを ONLYOFFICE Desktop Editors に接続します。Clippendence Day サーバーが必要です。",
+        "zh": "FamousAspect, LLC。将本地 MCP 助手连接到 ONLYOFFICE 桌面编辑器。需要 Clippendence Day 服务器。"
+      }
     }
-  ]
+  ],
+  "minVersion": "10.0.0",
+  "help": "https://github.com/FamousAspect30/clippendence-day"
 }

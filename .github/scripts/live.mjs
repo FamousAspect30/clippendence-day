@@ -107,7 +107,8 @@ async function install() {
   await writeFile(join(plugin,'fixture.js'), '(' + controls.toString() + ')(' +
     [probe.address().port,JSON.stringify(names),JSON.stringify(code)].join(',') + ');', { mode:0o600 });
   for (const [name, bytes] of Object.entries(entries)) {
-    assert.match(name, /^[\w@-]+\.[a-z0-9]+$/);
+    assert.match(name, /^(?:[\w-]+\/)*[\w@-][\w@.-]*\.[a-z0-9]+$/);
+    if (name.includes('/')) await mkdir(join(plugin,name,'..'),{recursive:true});
     let out = bytes;
     if (name === 'config.json') out = JSON.stringify(config);
     if (name.endsWith('.html')) out = strFromU8(bytes).replace('</body>','<script src="fixture.js"></script></body>');

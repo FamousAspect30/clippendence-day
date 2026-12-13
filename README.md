@@ -7,9 +7,15 @@
 
 Published by **FamousAspect, LLC** · [Website](https://famousaspect.com/) · [X](https://x.com/famousaspect) · [LinkedIn](https://www.linkedin.com/in/famousaspect/)
 
-Clippendence Day 0.8.0 connects ONLYOFFICE Desktop Editors to local assistants that support MCP over stdio. Pair once, then choose which files to share. An assistant can read selected cells in a spreadsheet and write a summary straight into a slide, using the text box’s existing formatting.
+Clippendence Day 0.9.0 connects ONLYOFFICE Desktop Editors to local assistants that support MCP over stdio. Pair once, then choose which files to share. An assistant can read selected cells in a spreadsheet and write a summary straight into a slide, using the text box’s existing formatting.
 
 **Sharing an editable file allows direct edits without a per-edit prompt in ONLYOFFICE.** A remembered pairing connects every copy of this server under the same user account, state folder and discovery port, including clients started later. Enable the server only in clients you trust. File sharing defaults to **Manual**.
+
+## Sidebar and help
+
+[Start with one file](guide/sidebar.md) · [Setup and diagnostics](guide/setup.md) · [Contributing](CONTRIBUTING.md)
+
+The desktop sidebar follows the editor theme and supports English, Spanish, French, German, Portuguese, Japanese and Simplified Chinese. Expand **Recent activity** to review requests and use **Check connection** to troubleshoot pairing. This build targets Desktop Editors 10 and newer. Web editors are outside this release.
 
 ## Privacy and recovery
 

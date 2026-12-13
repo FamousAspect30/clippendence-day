@@ -9,9 +9,9 @@ export const measurements = [];
 export let profile = false;
 export function startProfiling() { profile = true; measurements.length = 0; }
 const scratch = async () => mkdtemp(join(tmpdir(),'clippendence-run-'));
-const connect = async (home, config = {}) => {
+const connect = async (home, config = {}, clientName = 'clippendence-production-test') => {
   const staged = process.env.CLIPPENDENCE_TEST_SERVER || resolve('server.mjs');
-  const client = new Client({name:'clippendence-production-test',version:'1'});
+  const client = new Client({name:clientName,version:'1'});
   const env = { ...Object.fromEntries(['LOCALAPPDATA','ProgramFiles','USERPROFILE','TEMP','TMP','SystemRoot',
     'CLIPPENDENCE_ALL_FONTS','CLIPPENDENCE_X2T','CLIPPENDENCE_EDITOR','XDG_DATA_HOME','TMPDIR',
     'DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS','XAUTHORITY'].filter(k => process.env[k]).map(k => [k, process.env[k]])),

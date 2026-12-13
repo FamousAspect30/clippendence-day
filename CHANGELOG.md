@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Redesigned the desktop sidebar with keyboard navigation, theme support, offline localization in seven languages and connection diagnostics.
+- Included light and dark editor and Marketplace artwork at five scales, example screens and offline privacy help.
+- Added a browser accessibility check and onboarding documentation.
+
 ## 0.8.0
 
 - Added desktop installers with an included runtime, guided setup, per-client registration, rollback and opt-in signed updates.

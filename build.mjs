@@ -59,7 +59,7 @@ const serverText = asComments(projectLicense) + '\n\n' + bundle.text + '\n' + as
 const out = new URL('./dist/', import.meta.url);
 const [template, icon, plugin, manifest] = await Promise.all([
   readFile(new URL('./guide/install.html', import.meta.url), 'utf8'),
-  readFile(new URL('./plugin/clip@2x.png', import.meta.url), 'base64'),
+  readFile(new URL('./plugin/resources/dark/icon@2x.png', import.meta.url), 'base64'),
   readFile(new URL('Clippendence-Day.plugin', out)),
   readFile(new URL('./package.json', import.meta.url), 'utf8')
 ]);

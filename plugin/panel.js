@@ -1,5 +1,6 @@
 (() => {
   const plugin = window.Asc.plugin;
+  const { t, init } = window.clipI18n;
   const names = { word: "Document", cell: "Spreadsheet", slide: "Presentation", pdf: "PDF" };
   const byId = id => document.getElementById(id);
   const link = window.clipLink;
@@ -26,13 +27,15 @@
   function record(client, action, ok) {
     if (!Object.hasOwn(actionNames, action)) return;
     const item = document.createElement("li");
-    item.textContent = [new Date().toLocaleTimeString(), client, actionNames[action],
-      ok ? "Completed" : "Unconfirmed"].join(" · ");
+    item.textContent = [new Date().toLocaleTimeString(), client, t(actionNames[action]),
+      t(ok ? "Completed" : "Unconfirmed")].join(" · ");
+    byId("emptyActivity").hidden = true;
     events.unshift(item);
     if (events.length > 30) events.pop();
     byId("events").replaceChildren(...events);
   }
   byId("clearHistory").onclick = () => {
+    byId("emptyActivity").hidden = false;
     events.length = 0;
     byId("events").replaceChildren();
   };
@@ -43,7 +46,7 @@
   let busy = false;
 
   function status(message, error = false) {
-    byId("status").textContent = message;
+    byId("status").textContent = t(message);
     byId("status").classList.toggle("error", error);
   }
 
@@ -71,9 +74,9 @@
       }
       byId("where").textContent = editor === "cell"
         ? selection.sheet + " · " + selection.address
-        : "Selected text";
+        : t("Selected text");
       const more = selection.truncated || text.length > 600;
-      byId("sample").textContent = (text.slice(0, 600) || "(empty)") + (more ? "…" : "");
+      byId("sample").textContent = (text.slice(0, 600) || t("(empty)")) + (more ? "…" : "");
       byId("snapshot").hidden = false;
       status("");
     } catch (error) {
@@ -123,7 +126,7 @@
       const option = document.createElement("option");
       option.value = device.id;
       option.textContent = device.name + " · " + device.id.slice(0, 8) +
-        (device.id === profile?.device.id ? " (this computer)" : "");
+        (device.id === profile?.device.id ? " " + t("(this computer)") : "");
       return option;
     });
     select.replaceChildren(...items);
@@ -137,13 +140,19 @@
     const paired = count > 0;
     const connecting = connections.size > 0 && !paired;
     const pending = Boolean(wanted(profile) && !excluded && !paired);
-    byId("indicator").textContent = paired ? "Sharing with " + count + (count === 1 ? " client" : " clients") :
+    byId("indicator").textContent = paired ? t(count === 1 ? "Sharing with {count} client" : "Sharing with {count} clients",{count}) : t(
       profile?.paused ? "Paused" : profile?.mode === "private" ? "Private" :
-      excluded ? "Excluded" : connecting ? "Connecting…" : pending ? "Waiting for a client" : "Local only";
+      excluded ? "Excluded" : connecting ? "Connecting…" : pending ? "Waiting for a client" : "Local only");
     byId("indicator").classList.toggle("live", paired);
     for (const id of ["preferences", "manage", "pause"]) byId(id).hidden = !profile;
+    byId("onboarding").hidden = paired || Boolean(profile);
+    if (paired && byId("diagnostics").textContent.includes(t("Pair this computer to check discovery."))) {
+      byId("diagnostics").hidden = true;
+    }
+    byId("mismatch").hidden = ![...connections.values()].some(c => c.ready && c.version !== window.clipVersion);
     byId("unshared").hidden = paired;
     byId("connected").hidden = !paired;
+    if (!paired && !pending) byId("diagnostics").hidden = true;
     byId("clients").textContent = [...connections.values()].filter(c => c.ready).map(c => c.name).join(", ");
     byId("disconnect").hidden = !paired && !pending;
     byId("pair").hidden = Boolean(profile);
@@ -153,13 +162,13 @@
     byId("label").disabled = connecting;
     if (!profile) return;
     byId("mode").value = profile.mode;
-    byId("policy").textContent = policies[profile.mode];
-    byId("pause").textContent = profile.paused ? "Resume sharing" : "Pause all sharing";
+    byId("policy").textContent = t(policies[profile.mode]);
+    byId("pause").textContent = t(profile.paused ? "Resume sharing" : "Pause all sharing");
     byId("exclude").disabled = !exclusionKey;
     byId("exclude").checked = excluded;
     byId("thisDevice").textContent = profile.device.name + " · " + profile.device.id.slice(0, 8);
     if (!exclusionKey) {
-      byId("explanation").textContent = "No filename was detected. Enter a name and share manually.";
+      byId("explanation").textContent = t("No filename was detected. Enter a name and share manually.");
     }
   }
 
@@ -174,10 +183,17 @@
 
   plugin.init = async () => {
     if (editor) return;
+    init();
+    byId("version").textContent = window.clipVersion;
+    if (/^https?:$/.test(window.location?.protocol)) {
+      byId("pair").hidden = true;
+      byId("diagnose").disabled = true;
+      return status("The desktop app is required.",true);
+    }
     const type = plugin.info.editorSubType === "pdf" ? "pdf" : plugin.info.editorType;
     if (!Object.hasOwn(names, type)) return status("Unsupported editor.", true);
     editor = type;
-    byId("editor").textContent = names[editor];
+    byId("editor").textContent = t(names[editor]);
     byId("fields").hidden = editor !== "word" && editor !== "pdf";
     byId("ranges").hidden = editor !== "cell";
     byId("allowRanges").checked = false;
@@ -190,9 +206,9 @@
     const readOnly = byId("readOnly");
     readOnly.checked = readOnly.disabled = Boolean(plugin.info.isViewMode);
     readOnly.onchange = () => {
-      byId("scope").textContent = byId("access").textContent = read + " " + (readOnly.checked
-        ? "This file is read-only."
-        : write + " Edits apply immediately using the existing formatting.");
+      byId("scope").textContent = byId("access").textContent = t(read) + " " + (readOnly.checked
+        ? t("This file is read-only.")
+        : t(write) + " " + t("Edits apply immediately using the existing formatting."));
     };
     readOnly.onchange();
 
@@ -251,7 +267,7 @@
             if (!write && !byId("allowRanges").checked) throw new Error("Range sharing stopped.");
             if (write && result?.applied !== true) throw new Error("Check the sheet before retrying the edit.");
             response.result = result;
-            if (!write) status("Shared " + result.sheet + " " + result.address + ".");
+            if (!write) status(t("Shared {sheet} {address}.", result));
             else status(request.action === "insert_columns" ? "Inserted columns." : "Added a hyperlink.");
             break;
           }
@@ -434,7 +450,7 @@
   }
 
   byId("remember").onchange = () => {
-    byId("deviceNameLabel").hidden = byId("deviceName").hidden = !byId("remember").checked;
+    byId("devicePreferences").hidden = byId("deviceNameLabel").hidden = byId("deviceName").hidden = !byId("remember").checked;
   };
   byId("pair").onsubmit = event => {
     event.preventDefault();
@@ -469,6 +485,45 @@
     return sync(true);
   };
   byId("refresh").onclick = () => sync(true);
+  byId("diagnose").onclick = async () => {
+    const report = byId("diagnostics");
+    const lines = [t("Connection check"), editor ? t("Editor ready") : t("Waiting for ONLYOFFICE…")];
+    const button = byId("diagnose");
+    button.disabled = true;
+    try {
+      const device = readProfile()?.device;
+      if (!device) {
+        lines.push(t(liveCount() ? "Local clients found" : "Pair this computer to check discovery."));
+      } else {
+        const { sessions } = await link.discover(device);
+        lines.push(sessions.length ? t("Local clients found") + " · " + sessions.length :
+          t("No local client found. Start your assistant and check its MCP settings."));
+      }
+      if (!byId("mismatch").hidden) lines.push(t("Update both the plugin and server, then restart."));
+    } catch {
+      lines.push(liveCount() ? t(liveCount() === 1 ? "Sharing with {count} client" : "Sharing with {count} clients", {count:liveCount()}) :
+        t("No local client found. Start your assistant and check its MCP settings."));
+    } finally {
+      report.textContent = lines.join("\n");
+      report.hidden = false;
+      button.disabled = false;
+    }
+  };
+
+  plugin.onTranslate = () => {
+    init();
+    if (!editor) return;
+    byId("editor").textContent = t(names[editor]);
+    byId("readOnly").onchange();
+    render();
+  };
+  function theme(value) {
+    if (!document.documentElement) return;
+    const dark = value?.type ? /dark/i.test(value.type) : window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }
+  plugin.onThemeChanged = theme;
+  theme(plugin.info?.theme);
   byId("devices").onchange = () => {
     const target = byId("devices").value;
     byId("revoke").disabled = !target || target === profile?.device.id;

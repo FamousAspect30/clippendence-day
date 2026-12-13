@@ -35,7 +35,7 @@ test('the packaged background plugin opens a single sidebar for each supported e
   assert.deepEqual(background.EditorsSupport.toSorted(), ['cell', 'pdf', 'slide', 'word']);
   assert.equal(background.isViewer, true);
   assert.equal(background.isDisplayedInViewer, true);
-  for (const name of [...background.icons, 'panel.css', 'editor.js', 'panel.js', 'link.js']) {
+  for (const name of ['resources/light/icon.png', 'resources/dark/icon@2x.png', 'panel.css', 'editor.js', 'panel.js', 'link.js', 'i18n.js', 'privacy.html', 'CHANGELOG.md']) {
     assert.ok(archive[name]?.length, 'Missing ' + name);
   }
   const panels = [];
@@ -754,6 +754,9 @@ test('read-only sharing and the activity list work without persisting contents',
   const {value,call}=await startServer(t);
   const {id,controls,edits}=await pairPanel(t,'word',(await value('get_pairing_code')).code);
   assert.match(controls.clients.textContent,/clippendence-test/);
+  await controls.diagnose.onclick();
+  assert.match(controls.diagnostics.textContent,/Local clients found/);
+  assert.equal(controls.mismatch.hidden,true);
   await change(controls.readOnly,true);
   assert.equal((await call('write_text',{id,text:'Do not record this'})).isError,true);
   assert.equal(edits.length,0);

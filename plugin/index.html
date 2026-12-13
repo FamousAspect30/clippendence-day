@@ -9,71 +9,80 @@
 </head>
 <body>
   <header>
-    <img src="clip@2x.png" width="34" height="34" alt="">
-    <div><strong>Clippendence Day</strong><div id="editor">Opening editor…</div>
-      <div class="publisher">Published by FamousAspect, LLC</div>
-    </div>
+    <img src="resources/dark/icon@2x.png" width="34" height="34" alt="">
+    <div><h1>Clippendence Day</h1><div id="editor">Opening editor…</div></div>
+    <span id="version"></span>
   </header>
   <main>
     <div class="line">
-      <span id="indicator">Local only</span>
+      <span id="indicator" role="status">Local only</span>
       <button id="pause" type="button" class="compact secondary" hidden>Pause all sharing</button>
     </div>
     <p id="status" role="status" aria-live="polite">Waiting for ONLYOFFICE…</p>
-    <section id="preferences" hidden>
+    <p id="mismatch" role="alert" hidden>Update both the plugin and server, then restart.</p>
+    <details id="onboarding">
+      <summary>Get started</summary>
+      <p>1. Enable the server in your assistant.</p>
+      <p>2. Ask for a pairing code, then pair below.</p>
+      <p>3. Select a sentence and ask your assistant to shorten it.</p>
+    </details>
+    <section id="connected" hidden>
+      <h2 id="file"></h2>
+      <p><strong>Clients</strong> · <span id="clients"></span></p>
+      <p id="access"></p>
+      <label id="fields" class="check" hidden><input type="checkbox" id="allowFields"> Share form field names and types</label>
+      <label id="ranges" class="check" hidden><input type="checkbox" id="allowRanges" autocomplete="off"> Share any range in this workbook, including hidden cells</label>
+    </section>
+    <label class="check" id="accessControl"><input id="readOnly" type="checkbox"> Limit this open file to reading</label>
+    <section id="unshared">
+      <label for="label">Name for this file</label>
+      <input id="label" maxlength="255" placeholder="e.g. Team budget" dir="auto">
+      <div id="local">
+        <button id="preview" class="secondary" type="button" disabled aria-controls="snapshot">Preview selection</button>
+        <div id="snapshot" hidden>
+          <strong id="where"></strong>
+          <pre id="sample" dir="auto" tabindex="0"></pre>
+          <p>Local preview only. Click again to refresh.</p>
+        </div>
+      </div>
+      <p id="scope"></p>
+      <form id="pair">
+        <label for="code">Pairing code</label>
+        <input id="code" required type="password" autocomplete="off" spellcheck="false" placeholder="Paste code" aria-describedby="codeHelp">
+        <p id="codeHelp">Ask your MCP client for a Clippendence Day code. Use it once within five minutes.</p>
+        <label class="check"><input id="remember" type="checkbox" disabled aria-describedby="pairScope"> Remember this computer</label>
+        <p id="pairScope">Remembering connects all local MCP clients using this pairing, including clients started later. Leave unchecked to share only with the client that issued the code.</p>
+        <p id="storageNotice" hidden>Local storage is unavailable. You can still connect just this file.</p>
+        <button id="connect" disabled>Pair and share</button>
+        <details id="devicePreferences">
+          <summary>Details</summary>
+          <label id="deviceNameLabel" for="deviceName" hidden>Device name</label>
+          <input id="deviceName" maxlength="80" placeholder="Computer name" value="ONLYOFFICE Desktop" hidden>
+        </details>
+      </form>
+      <button id="share" type="button" hidden>Share this file</button>
+    </section>
+    <button class="danger" type="button" id="disconnect" hidden>Stop sharing</button>
+    <details id="history">
+      <summary>Recent activity</summary>
+      <p>Only this open file. Client names are self-reported. Use Undo in ONLYOFFICE to reverse a live edit.</p>
+      <p id="emptyActivity">No activity yet</p>
+      <ol id="events" aria-live="polite" tabindex="0"></ol>
+      <button type="button" class="secondary compact" id="clearHistory">Clear activity</button>
+    </details>
+    <details id="preferences" hidden>
+      <summary>Settings</summary>
       <label for="mode">Sharing on this computer</label>
-      <select id="mode">
+      <select id="mode" aria-describedby="policy">
         <option value="manual">Manual</option>
         <option value="automatic">Automatic · all named files</option>
         <option value="private">Private</option>
       </select>
       <p id="policy"></p>
-      <div class="line">
-        <p>All local MCP clients using this pairing, including clients started later, can edit shared files immediately.</p>
-        <button type="button" id="refresh" class="secondary compact">Refresh</button>
-      </div>
-      <label class="check"><input type="checkbox" id="exclude"> Exclude this file</label>
+      <p>All local MCP clients using this pairing, including clients started later, can edit shared files immediately.</p>
+      <button type="button" id="refresh" class="secondary compact">Refresh</button>
+      <label class="check"><input type="checkbox" id="exclude" aria-describedby="explanation"> Exclude this file</label>
       <p id="explanation">Exclusions apply to files with the same name and editor. Renaming a file changes its identity.</p>
-    </section>
-    <label class="check"><input id="readOnly" type="checkbox"> Limit this open file to reading</label>
-    <section id="unshared">
-      <section id="local">
-        <button id="preview" class="secondary" type="button" disabled>Preview selection</button>
-        <div id="snapshot" hidden>
-          <strong id="where"></strong>
-          <pre id="sample"></pre>
-          <p>Local preview only. Click again to refresh.</p>
-        </div>
-      </section>
-      <label for="label">Name for this file</label>
-      <input id="label" maxlength="255" placeholder="e.g. Team budget">
-      <p id="scope"></p>
-      <form id="pair">
-        <label for="code">Pairing code</label>
-        <input id="code" required type="password" autocomplete="off" placeholder="Paste code">
-        <p>Ask your MCP client for a Clippendence Day code. Use it once within five minutes.</p>
-        <label class="check"><input id="remember" type="checkbox" disabled> Remember this computer</label>
-        <p id="pairScope">Remembering connects all local MCP clients using this pairing, including clients started later. Leave unchecked to share only with the client that issued the code.</p>
-        <label id="deviceNameLabel" for="deviceName" hidden>Device name</label>
-        <input id="deviceName" maxlength="80" placeholder="Computer name" value="ONLYOFFICE Desktop" hidden>
-        <p id="storageNotice" hidden>Local storage is unavailable. You can still connect just this file.</p>
-        <button id="connect" disabled>Pair and share</button>
-      </form>
-      <button id="share" type="button" hidden>Share this file</button>
-    </section>
-    <section id="connected" hidden>
-      <strong id="file"></strong>
-      <p id="clients"></p>
-      <p id="access"></p>
-      <label id="fields" class="check" hidden><input type="checkbox" id="allowFields"> Share form field names and types</label>
-      <label id="ranges" class="check" hidden><input type="checkbox" id="allowRanges" autocomplete="off"> Share any range in this workbook, including hidden cells</label>
-    </section>
-    <button class="secondary" id="disconnect" type="button" hidden>Stop sharing</button>
-    <details id="history">
-      <summary>Recent activity</summary>
-      <p>Only this open file. Client names are self-reported. Use Undo in ONLYOFFICE to reverse a live edit.</p>
-      <ol id="events" aria-live="polite"></ol>
-      <button type="button" class="secondary compact" id="clearHistory">Clear activity</button>
     </details>
     <details id="manage" hidden>
       <summary>Manage devices</summary>
@@ -83,13 +92,19 @@
       <button class="secondary" id="revoke">Revoke selected device</button>
       <button class="secondary" id="forget">Forget this computer</button>
     </details>
+    <button class="secondary" type="button" id="diagnose" aria-controls="diagnostics">Check connection</button>
+    <p id="diagnostics" role="status" hidden></p>
     <footer>
-      <div>© 2026 FamousAspect · <a href="https://github.com/FamousAspect30/clippendence-day/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a></div>
+      <p>Sharing applies to live editors only. Managed files have separate access.</p>
+      <a href="privacy.html" target="_blank" rel="noopener noreferrer">Help and privacy</a>
+      · <a href="https://github.com/FamousAspect30/clippendence-day/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+      <div class="publisher">Published by FamousAspect, LLC</div>
       <a href="https://famousaspect.com/" target="_blank" rel="noopener noreferrer">Website</a> ·
       <a href="https://x.com/famousaspect" target="_blank" rel="noopener noreferrer">X</a> ·
       <a href="https://www.linkedin.com/in/famousaspect/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
     </footer>
   </main>
+  <script src="i18n.js"></script>
   <script src="editor.js"></script>
   <script src="link.js"></script>
   <script src="panel.js"></script>
