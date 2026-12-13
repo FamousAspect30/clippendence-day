@@ -82,7 +82,8 @@ async function resume(session, device) {
   const { socket, message } = await handshake(session, device);
   const reply = await exchange(socket, message);
   assert.ok(reply.id);
-  assert.deepEqual(reply, { type: 'paired', id: reply.id, session });
+  assert.ok(reply.client && reply.version);
+  assert.deepEqual(reply, { type: 'paired', id: reply.id, client:reply.client, version:reply.version, session });
   return { socket, id: reply.id };
 }
 

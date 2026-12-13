@@ -1,10 +1,10 @@
 import { verifyBytes, verifyEditableCopy } from './verify.mjs';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
-import { lstat, readFile, writeFile, readdir, mkdir, rename, unlink, link, open } from 'node:fs/promises';
+import { lstat, writeFile, readdir, mkdir, rename, unlink, link } from 'node:fs/promises';
 import { z } from 'zod';
 import { readDiagramBytes } from '../diagram.mjs';
 import { word } from './word.mjs';
@@ -14,14 +14,11 @@ import { diagram } from './diagram.mjs';
 import { renderFlat } from './flat.mjs';
 import { capabilities, editable, format, officePaths, statePath } from './formats.mjs';
 import { convert, convertPages, isThumbnail, maxBytes } from './converter.mjs';
+import { digest, manifestLimit, opt, prepareSnapshot, privateWrite, readRegular, readSnapshot,
+  recoverInterrupted, snapshots, startSave } from './recovery.mjs';
 
 const writers = { word, cell: spreadsheet, slide: presentation, diagram };
 const normalized = ext => extname(ext).slice(1).toLowerCase();
-const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const opt = async path => lstat(path).catch(e => {
-  if (e.code !== 'ENOENT') throw e;
-  return null;
-});
 const filename = z.string().min(3).max(150).refine(name => name.isWellFormed() &&
   name === name.normalize('NFC').trim() && !/^[.\-]|[<>:"/\\|?*\x00-\x1F]/u.test(name) &&
   !/^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])\s*\./i.test(name) &&
@@ -77,22 +74,16 @@ function directories() {
   return { root, index };
 }
 
-async function directory(dir) {
+async function directory(dir, privateState = false) {
   let info = await opt(dir);
   if (!info) {
     await mkdir(dir, { recursive: true, mode: 0o700 });
     info = await lstat(dir);
   }
   if (!info.isDirectory()) throw new Error('Use a local directory without symlinks.');
-}
-
-async function readRegular(file, limit = maxBytes, missing) {
-  const info = await opt(file);
-  if (!info && missing) throw new Error(missing);
-  if (!info?.isFile() || info.nlink !== 1 || info.size > limit) {
-    throw new Error('Expected a regular, unlinked local file within the size limit.');
+  if (privateState && process.platform !== 'win32' && (info.uid !== process.getuid() || (info.mode & 0o077))) {
+    throw new Error('Use a private owner-only directory for managed file records.');
   }
-  return readFile(file);
 }
 
 async function launch(path) {
@@ -146,11 +137,17 @@ export function fileStore(isShared = () => false) {
     return { content: [summary ? { type: 'text', text: JSON.stringify(imageInfo(png)) } :
       { type: 'image', mimeType: 'image/png', data: png.toString('base64') }] };
   }
-  const setup = () => Promise.all([directory(root), directory(index)]);
-  async function access(name, parseModel = true) {
-    await setup();
+  async function setup() {
+    await Promise.all([directory(root), directory(dirname(index), true)]);
+    await directory(index, true);
+  }
+  async function access(name, parseModel = true, saving = false) {
     const path = record(name);
-    const row = JSON.parse(await readRegular(path, cap + 4096, 'No managed file with that name. Use list_files.'));
+    if (!saving) {
+      await setup();
+      await recoverInterrupted(file(name), path, name);
+    }
+    const row = JSON.parse(await readRegular(path, manifestLimit, 'No managed file with that name. Use list_files.'));
     if (row.name !== name) throw new Error('Use the exact managed filename, including letter case.');
     const raw = await readRegular(file(name));
     if (digest(raw) !== row.hash) throw new Error('The file changed outside MCP. Use the live editor or save a new copy. No changes made.');
@@ -190,22 +187,27 @@ export function fileStore(isShared = () => false) {
     }
     return model;
   }
-  async function save(name, model, { expected, operations, importedBytes, original } = {}) {
+  async function save(name, model, { expected, operations, importedBytes, original, snapshot } = {}) {
     await setup();
-    const target = file(name), manifest = record(name), lock = manifest + '.lock';
+    const target = file(name), manifest = record(name);
     const token = randomUUID();
-    const temp = join(root, '.' + token + '.tmp'), meta = join(index, token + '.tmp');
-    const guard = await open(lock, 'wx', 0o600).catch(e => {
-      if (e.code === 'EEXIST') throw new Error('Another save is in progress for this file.');
-      throw e;
-    });
+    const transaction = await startSave(target, manifest, name, token, expected);
+    const {temp, meta, rollback} = transaction;
+    let committed = false, backup;
     try {
       const confirm = async (final = false) => {
         if (expected) {
           await checkClosed(name);
-          const current = await access(name, !final);
+          const current = await access(name, !final, true);
           if (current.revision !== expected) throw new Error('Stale revision. Re-read the file.');
-          if (!final) model = applyEdits(current.model, operations);
+          if (final) return;
+          if (!current.model) throw new Error('Use live editing tools for imported copies.');
+          backup = prepareSnapshot(current);
+          if (snapshot) {
+            const prior = await readSnapshot(manifest, current, snapshot);
+            model = checked(data.parse(prior.model));
+            importedBytes = prior.raw;
+          } else model = applyEdits(current.model, operations);
         } else if ((await Promise.all([opt(target), opt(manifest)])).some(Boolean)) {
           throw new Error('Filename already exists. Choose a new name or use edit_file.');
         }
@@ -214,29 +216,27 @@ export function fileStore(isShared = () => false) {
       const bytes = importedBytes ?? await encode(name, model, original);
       if (bytes.length > maxBytes) throw new Error('Output exceeds 32 MiB.');
       const hash = digest(bytes);
-      const row = { name, hash, revision: digest(token + hash), bytes: bytes.length, model };
-      await writeFile(temp, bytes, { flag: 'wx', mode: 0o600 });
-      await writeFile(meta, JSON.stringify(row), { flag: 'wx', mode: 0o600 });
+      const row = { name, hash, revision: digest(token + hash), bytes: bytes.length, model, history:backup?.keep };
+      if (backup) await transaction.archive(backup);
+      await writeFile(temp, bytes, privateWrite);
+      await writeFile(meta, JSON.stringify(row), privateWrite);
       await confirm(true);
       // No-clobber for new files. For an edit keep a rollback link until
       // both the data and the private authoring record have committed.
       if (expected) {
-        const rollback = temp + '.old';
         await link(target, rollback);
-        try {
-          await rename(temp, target);
-          try { await rename(meta, manifest); }
-          catch (e) { await rename(rollback, target); throw e; }
-        } finally { await unlink(rollback).catch(() => {}); }
+        await rename(temp, target);
+        try { await rename(meta, manifest); }
+        catch (e) { await rename(rollback, target); throw e; }
       } else {
         await link(temp, target);
         try { await rename(meta, manifest); }
         catch (e) { await unlink(target); throw e; }
       }
+      committed = true;
       return { saved: true, ...describe(row) };
     } finally {
-      await guard.close();
-      await Promise.all([temp, meta, lock].map(p => unlink(p).catch(() => {})));
+      await transaction.finish(committed, backup?.evict ?? []);
     }
   }
   return {
@@ -246,7 +246,7 @@ export function fileStore(isShared = () => false) {
       for (const entry of await readdir(index)) {
         if (!/^[0-9a-f]{64}\.json$/.test(entry)) continue;
         try {
-          const row = JSON.parse(await readRegular(join(index, entry), cap + 4096));
+          const row = JSON.parse(await readRegular(join(index, entry), manifestLimit));
           if (entry === keyFor(row.name) + '.json' && await opt(file(row.name))) files.push({ ...describe(row), editorEvidence: await editorEvidence(row.name) });
         } catch { /* An unreadable record is never an access grant. */ }
       }
@@ -272,6 +272,14 @@ export function fileStore(isShared = () => false) {
     },
     async edit({ name, revision, operations }) {
       return save(name, null, { expected: revision, operations });
+    },
+    async history({name}) {
+      const row = await access(name, false);
+      if (!row.model) throw new Error('Imported copies have no managed history.');
+      return { name, revision:row.revision, snapshots:snapshots(row).map(({snapshot,savedAt,size}) => ({snapshot,savedAt,size})) };
+    },
+    async restore({name,revision,snapshot}) {
+      return save(name, null, { expected:revision, snapshot });
     },
     async export({ name, as, revision, operations }) {
       const row = await access(name);
@@ -413,6 +421,10 @@ export function registerFiles(tool, reply, fail, isShared) {
   tool('edit_file', 'Apply operations in order to a closed file created here. Use the latest revision and 1-based indices. ' +
     'The batch saves together. Use live tools instead if the file is open.',
     { name, revision, operations: z.array(edits).min(1).max(100) }, guarded(files.edit));
+  tool('list_file_history', 'List private snapshots from prior managed edits in newest-first order, plus the current revision.',
+    { name }, guarded(files.history));
+  tool('restore_file', 'Restore a previous snapshot of a closed managed file as a new revision. The current version is saved first.',
+    { name, revision, snapshot:z.string().regex(/^[a-f0-9]{64}$/).describe('Snapshot ID from list_file_history.') }, guarded(files.restore));
   tool('export_file', 'Save a separate copy in another supported format. Images show the first page. ' +
     'Transfer editable Visio text, rectangles, ellipses, connectors, outlines and cursors to slides. Optionally finish the copy with operations in the same save.',
     { name, as: name, revision: revision.optional(), operations: z.array(edits).min(1).max(100).optional() }, guarded(files.export));

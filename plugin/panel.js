@@ -17,6 +17,25 @@
   // All clients share one editor. Keep only one operation in flight.
   const connections = new Map();
   const liveCount = () => [...connections.values()].filter(c => c.ready).length;
+  const events = [];
+  const actionNames = {
+    read_selection: "Read selection", list_form_fields: "Read field names",
+    read_range: "Read range", set_hyperlink: "Set hyperlink",
+    insert_columns: "Insert columns", write_text: "Write text"
+  };
+  function record(client, action, ok) {
+    if (!Object.hasOwn(actionNames, action)) return;
+    const item = document.createElement("li");
+    item.textContent = [new Date().toLocaleTimeString(), client, actionNames[action],
+      ok ? "Completed" : "Unconfirmed"].join(" · ");
+    events.unshift(item);
+    if (events.length > 30) events.pop();
+    byId("events").replaceChildren(...events);
+  }
+  byId("clearHistory").onclick = () => {
+    events.length = 0;
+    byId("events").replaceChildren();
+  };
   let poll;
   let refreshing;
   let closed = false;
@@ -125,6 +144,7 @@
     for (const id of ["preferences", "manage", "pause"]) byId(id).hidden = !profile;
     byId("unshared").hidden = paired;
     byId("connected").hidden = !paired;
+    byId("clients").textContent = [...connections.values()].filter(c => c.ready).map(c => c.name).join(", ");
     byId("disconnect").hidden = !paired && !pending;
     byId("pair").hidden = Boolean(profile);
     byId("share").hidden = !profile || pending;
@@ -167,9 +187,14 @@
     const write = editor === "cell"
       ? "They can write cells, insert columns and add hyperlinks."
       : "They can replace selected text or insert text at the cursor.";
-    byId("scope").textContent = byId("access").textContent = read + " " + (plugin.info.isViewMode
-      ? "This file is read-only in viewer mode."
-      : write + " Edits apply immediately using the existing formatting.");
+    const readOnly = byId("readOnly");
+    readOnly.checked = readOnly.disabled = Boolean(plugin.info.isViewMode);
+    readOnly.onchange = () => {
+      byId("scope").textContent = byId("access").textContent = read + " " + (readOnly.checked
+        ? "This file is read-only."
+        : write + " Edits apply immediately using the existing formatting.");
+    };
+    readOnly.onchange();
 
     const [name, storage] = await Promise.all([window.clipEditor.filename(), link.init()]);
     byId("label").value = name;
@@ -204,6 +229,9 @@
     } else {
       busy = true;
       try {
+        if (byId("readOnly").checked && ["write_text","set_hyperlink","insert_columns"].includes(request.action)) {
+          throw new Error("This file is read-only.");
+        }
         switch (request.action) {
           case "read_selection":
             response.result = await window.clipEditor.readSelection();
@@ -218,7 +246,8 @@
             }
             if (write && plugin.info.isViewMode) throw new Error("This file is read-only in viewer mode.");
             const result = await window.clipEditor.sheetAction(request.action, request.target,
-              () => active(connection) && connection.socket.readyState === WebSocket.OPEN && permitted());
+              () => active(connection) && connection.socket.readyState === WebSocket.OPEN && permitted() &&
+                (request.action === "read_range" || !byId("readOnly").checked));
             if (!write && !byId("allowRanges").checked) throw new Error("Range sharing stopped.");
             if (write && result?.applied !== true) throw new Error("Check the sheet before retrying the edit.");
             response.result = result;
@@ -240,7 +269,8 @@
               throw new Error("Provide 1 to 8,000 characters of plain text.");
             }
             const result = await window.clipEditor.writeText(request.text, request.target,
-              () => active(connection) && connection.socket.readyState === WebSocket.OPEN && permitted());
+              () => active(connection) && connection.socket.readyState === WebSocket.OPEN && permitted() &&
+                (request.action === "read_range" || !byId("readOnly").checked));
             if (result?.applied !== true) throw new Error("Check the editor before retrying the edit.");
             response.result = result;
             status("Applied the edit using the existing formatting.");
@@ -257,6 +287,7 @@
         render();
       }
     }
+    record(connection.name, request.action, !response.error);
     if (!active(connection)) return;
     if (!permitted()) return disconnect("Sharing stopped.");
     if (connection.socket.readyState === WebSocket.OPEN) {
@@ -372,6 +403,8 @@
         stopped = false;
       }
       if (socket.readyState !== WebSocket.OPEN) throw new Error("Client disconnected.");
+      connection.name = String(result.client || result.session?.name || "MCP").slice(0,48);
+      connection.version = result.version;
       connection.ready = true;
       if (!permitted()) return disconnect("Sharing stopped.");
       socket.onclose = event => {

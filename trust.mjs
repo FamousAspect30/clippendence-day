@@ -19,7 +19,7 @@ const forget = z.strictObject({ type: z.literal('forget'), deviceId: uuid, targe
 
 export function localSocketServer(port, maxPayload) {
   return new WebSocketServer({
-    host: '127.0.0.1', port, maxPayload, closeTimeout: 1000,
+    host: '127.0.0.1', port, maxPayload, closeTimeout: 1000, perMessageDeflate: false,
     verifyClient({ origin, req }) {
       // The desktop plugin may have an opaque file origin. This is an extra
       // browser check; every client still needs a code or a valid proof.
@@ -51,7 +51,9 @@ function records(directory, schema) {
   function read(id) {
     try {
       const file = path(id);
-      if (!lstatSync(file).isFile()) return;
+      const stat = lstatSync(file);
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > 4096 || (process.platform !== 'win32' &&
+          (stat.uid !== process.getuid() || (stat.mode & 0o077)))) return;
       const record = schema.parse(JSON.parse(readFileSync(file, 'utf8')));
       if (record.id === id) return record;
     } catch {

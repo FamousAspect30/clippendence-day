@@ -1,3 +1,4 @@
+import pkg from '../package.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -8,15 +9,15 @@ import { openSocket, pair, receive, respond, serverPath, startServer, testEnviro
 test('starts with scoped tools and empty document and device lists', async t => {
   const { client, call, value } = await startServer(t);
   assert.equal(client.getServerVersion().name, 'clippendence-day');
-  assert.equal(client.getServerVersion().version, '0.6.1');
+  assert.equal(client.getServerVersion().version, pkg.version);
   assert.match(client.getServerVersion().description, /FamousAspect, LLC/);
   assert.equal(client.getServerVersion().websiteUrl, 'https://famousaspect.com/');
   assert.match((await value('get_session_info')).name, /^MCP [A-F0-9]{8}$/);
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(tool => tool.name).sort(), [
-    'create_file', 'edit_file', 'export_file', 'forget_device', 'get_pairing_code', 'get_session_info',
-    'insert_columns', 'list_documents', 'list_file_formats', 'list_files', 'list_form_fields', 'list_paired_devices',
-    'open_file', 'open_source', 'preview_file', 'read_file', 'read_range', 'read_selection', 'set_hyperlink', 'verify_file', 'write_text'
+    'create_file', 'edit_file', 'export_file', 'forget_device', 'get_activity', 'get_pairing_code', 'get_session_info',
+    'insert_columns', 'list_documents', 'list_file_formats', 'list_file_history', 'list_files', 'list_form_fields', 'list_paired_devices',
+    'open_file', 'open_source', 'preview_file', 'read_file', 'read_range', 'read_selection', 'restore_file', 'set_hyperlink', 'verify_file', 'write_text'
   ]);
   for (const tool of tools) assert.equal(tool.inputSchema.additionalProperties, false);
   assert.deepEqual(await value('list_documents'), { documents: [] });

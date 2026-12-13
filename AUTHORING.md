@@ -1,4 +1,4 @@
-# Creating and editing files with Clippendence Day 0.6.1
+# Creating and editing files with Clippendence Day 0.7.0
 
 Use **saved files** to build a new workbook, document, drawing or presentation without opening an editor. Use **live editing** when you want to watch changes in a file you already have open in ONLYOFFICE.
 
@@ -19,12 +19,26 @@ The server saves each file as it works. No mouse, keyboard or active selection i
 | Create and save | `create_file` | A new `name` with an extension. Omit `content` for a blank file. |
 | Read saved content | `read_file` | Exact `name`, including case. The result includes the latest `revision`. Pass `view` as `notes` for just speaker notes or `drawing` for native Visio page names and labels. |
 | Change a closed file | `edit_file` | `name`, `revision` and an ordered list of 1–100 `operations`. The batch saves together. |
+| Inspect previous saves | `list_file_history` | Exact `name`. Returns the current revision and previous snapshot IDs, dates and sizes, newest first. |
+| Undo a saved edit | `restore_file` | Exact `name`, current `revision` and previous `snapshot` ID from the same file. |
 | Make a separate copy | `export_file` | Source `name`, new filename `as` and optional source `revision`. |
 | Check the saved output | `verify_file` | `name`. Set `render` to `true` for a local PDF page count. Use `includeContent` for the corresponding editable model. Checks vary by format and can include counts, slide timings and speaker notes. |
 | Preview the layout | `preview_file` | `name` and optional `index` starting at 1. Renders the first page of an explicit document section or a chosen sheet, slide or diagram page from the saved model. Requires the local converter. |
 | Open a result visibly | `open_file` | `name`. Requires ONLYOFFICE Desktop Editors. |
 
-### Save a finished file in one call\n\nBoth `create_file` and `export_file` accept an optional `operations` array. The server applies these edits to the new model before it saves the destination. For a drawing exported to slides, use slide edits here. For example, `{"name":"Boards.vsdx","as":"Spot.pptx","operations":[{"op":"update_slide","index":1,"slide":{"notes":"Listen for the signal.","durationSeconds":4}}]}` creates a timed, editable copy. An invalid operation leaves the source untouched and creates no draft.\n\n### Review multiple pages
+### Undo an edit
+
+In an open editor, use ONLYOFFICE’s **Undo** for live changes. To reverse an `edit_file` batch on a closed managed file, ask your assistant to list its history and restore the most recent snapshot. A restore saves the current version first, so another restore can redo the change. Restoring brings back the exact file bytes and editable model with a fresh revision. The server refuses stale revisions, detected open files, externally changed outputs and damaged snapshots.
+
+Each file keeps up to ten earlier versions totaling up to 64 MiB. Snapshots contain the full document. They stay in the local profile under `authored/` alongside the private model records. Clients configured to access the same managed workspace and profile share that history even if live sharing is off. Removing the output alone does not erase these records. To dispose of the entire managed history and index, stop all server instances and remove the profile’s `authored/` directory. This permanently removes managed access to **all** existing outputs in that profile. Keep independent backups.
+
+If a server exits during a save, a subsequent read or edit of the same name checks the abandoned transaction. It finishes publishing matching saved bytes or discards uncommitted staging files. If the evidence conflicts, preserve your files and inspect them before retrying.
+
+### Save a finished file in one call
+
+Both `create_file` and `export_file` accept an optional `operations` array. The server applies these edits to the new model before it saves the destination. For a drawing exported to slides, use slide edits here. For example, `{"name":"Boards.vsdx","as":"Spot.pptx","operations":[{"op":"update_slide","index":1,"slide":{"notes":"Listen for the signal.","durationSeconds":4}}]}` creates a timed, editable copy. An invalid operation leaves the source untouched and creates no draft.
+
+### Review multiple pages
 
 Request `preview_file` with `{"name":"Spot.pptx","index":1,"prefetch":true}` for the first image and use the same option for later slides. An in-memory batch is limited to one revision, 32 frames and 32 MiB of PNG data. Unsupported slide or diagram batches fall back to individual renders. The server checks saved hashes before reusing any image.
 

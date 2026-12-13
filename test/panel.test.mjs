@@ -1,3 +1,4 @@
+import pkg from '../package.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import { randomUUID, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ function loadScripts(page) {
 const scripts = loadScripts(html);
 
 test('the packaged background plugin opens a single sidebar for each supported editor', () => {
-  assert.equal(config.version, '0.6.1');
+  assert.equal(config.version, pkg.version);
   assert.equal(config.offered, 'FamousAspect, LLC');
   assert.match(background.description, /FamousAspect, LLC/);
   assert.match(html, /FamousAspect, LLC/);
@@ -747,4 +748,26 @@ test('one-file pairing works with unavailable storage and when remembering is tu
     assert.equal((await server.value('read_selection', { id: panel.id })).values, 'Initial');
     panel.close();
   }
+});
+
+test('read-only sharing and the activity list work without persisting contents', async t => {
+  const {value,call}=await startServer(t);
+  const {id,controls,edits}=await pairPanel(t,'word',(await value('get_pairing_code')).code);
+  assert.match(controls.clients.textContent,/clippendence-test/);
+  await change(controls.readOnly,true);
+  assert.equal((await call('write_text',{id,text:'Do not record this'})).isError,true);
+  assert.equal(edits.length,0);
+  assert.equal((await value('read_selection',{id})).text,'Initial');
+  await change(controls.readOnly,false);
+  await value('write_text',{id,text:'Only the document sees this'});
+  assert.equal(edits.length,1);
+  assert.equal(controls.events.options.length,3);
+  const log=JSON.stringify(controls.events.options);
+  assert.match(log,/Unconfirmed/);
+  assert.doesNotMatch(log,/Initial|record this|document sees/);
+  controls.clearHistory.onclick();
+  assert.equal(controls.events.options.length,0);
+  const server=await value('get_activity');
+  assert.deepEqual(server.activity.map(x=>x.status),['completed','unconfirmed']);
+  assert.doesNotMatch(JSON.stringify(server),/Initial|record this|document sees/);
 });
