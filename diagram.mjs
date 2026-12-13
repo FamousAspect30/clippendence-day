@@ -8,31 +8,34 @@ const maxPages = 100;
 const maxLabels = 1000;
 const maxCharacters = 30000;
 
-async function readParts(filePath, item) {
+async function readBytes(filePath) {
   const handle = await open(filePath, 'r');
   try {
     const info = await handle.stat();
     if (!info.isFile() || info.size > 32 * mib) throw new Error('Expected a diagram file up to 32 MiB.');
-    const bytes = await handle.readFile();
-    const base = `visio/${item}s/`;
-    const content = new RegExp(`^${base}${item}[0-9]+\\.xml$`);
-    const index = `${base}${item}s.xml`;
-    const relations = `${base}_rels/${item}s.xml.rels`;
-    let expanded = 0;
-    let entries = 0;
-    const parts = unzipSync(bytes, {
-      filter({ name, originalSize, size }) {
-        if (++entries > 10000) throw new Error('Too many diagram archive entries.');
-        if (!content.test(name) && name !== index && name !== relations) return false;
-        expanded += Math.max(originalSize, size);
-        if (expanded > 16 * mib) throw new Error('Diagram XML exceeds 16 MiB.');
-        return true;
-      }
-    });
-    return { base, parts, indexXml: parts[index], relationsXml: parts[relations] };
+    return await handle.readFile();
   } finally {
     await handle.close();
   }
+}
+
+function readParts(bytes, item) {
+  const base = `visio/${item}s/`;
+  const content = new RegExp(`^${base}${item}[0-9]+\\.xml$`);
+  const index = `${base}${item}s.xml`;
+  const relations = `${base}_rels/${item}s.xml.rels`;
+  let expanded = 0;
+  let entries = 0;
+  const parts = unzipSync(bytes, {
+    filter({ name, originalSize, size }) {
+      if (++entries > 10000) throw new Error('Too many diagram archive entries.');
+      if (!content.test(name) && name !== index && name !== relations) return false;
+      expanded += Math.max(originalSize, size);
+      if (expanded > 16 * mib) throw new Error('Diagram XML exceeds 16 MiB.');
+      return true;
+    }
+  });
+  return { base, parts, indexXml: parts[index], relationsXml: parts[relations] };
 }
 
 function xml(bytes, root) {
@@ -65,13 +68,23 @@ function* shapeLabels(nodes) {
 }
 
 // A stencil stores its items as masters. Other Visio files store sheets as pages.
-export async function readDiagram(filePath) {
+function diagramType(filePath) {
   const extension = extname(filePath).toLowerCase();
   if (!/^\.vs[dst][xm]$/.test(extension) || /^[\\/]{2}|:\/\//.test(filePath)) {
     throw new Error('Select a local Visio drawing, stencil or template.');
   }
-  const type = extension.startsWith('.vss') ? 'Master' : 'Page';
-  const { base, parts, indexXml, relationsXml } = await readParts(filePath, type.toLowerCase());
+  return extension.startsWith('.vss') ? 'Master' : 'Page';
+}
+
+export async function readDiagram(filePath) {
+  diagramType(filePath);
+  return readDiagramBytes(await readBytes(filePath), filePath);
+}
+
+export function readDiagramBytes(bytes, filePath) {
+  const type = diagramType(filePath);
+  if (!(bytes instanceof Uint8Array) || bytes.length > 32 * mib) throw new Error('Expected a diagram file up to 32 MiB.');
+  const { base, parts, indexXml, relationsXml } = readParts(bytes, type.toLowerCase());
   const index = xml(indexXml, type + 's');
   const relations = xml(relationsXml, 'Relationships');
   const paths = new Map();

@@ -148,7 +148,17 @@ test('web origins, forged signatures, altered metadata and replayed resume proof
   assert.equal(documents.length, 2);
 });
 
-test('concurrent MCP sessions keep documents isolated and discovery survives the first session closing', async t => {
+test('discovery only advertises servers listening in the same discovery scope', async t => {
+  const profile = await testProfile();
+  const first = await startServer(t, [], profile);
+  const { device, session } = await remember(first);
+  const otherPort = (await testProfile()).port;
+  const second = await startServer(t, [], { home: profile.home, port: otherPort });
+  assert.deepEqual((await discover(profile.port, device)).sessions, [session]);
+  assert.deepEqual((await discover(otherPort, device)).sessions, [await second.value('get_session_info')]);
+});
+
+test('each MCP connection uses its own document IDs and discovery survives the first server closing', async t => {
   const profile = await testProfile();
   const first = await startServer(t, [], profile);
   const { device, session, id } = await remember(first);

@@ -37,16 +37,16 @@ export async function testEnvironment(profile) {
 }
 
 // Launch the same entry point used by a desktop MCP client, with a private profile per test.
-export async function startServer(t, args = [], profile) {
+export async function startServer(t, args = [], profile, clientName) {
   return connectClient(t, new StdioClientTransport({
     command: process.execPath,
     args: [serverPath, ...args],
     env: await testEnvironment(profile)
-  }));
+  }), clientName);
 }
 
-export async function connectClient(t, transport) {
-  const client = new Client({ name: 'clippendence-test', version: '1' });
+export async function connectClient(t, transport, name = 'clippendence-test') {
+  const client = new Client({ name, version: '1' });
   t.after(() => client.close());
   await client.connect(transport);
   const call = (name, args = {}) => client.callTool({ name, arguments: args });

@@ -1,7 +1,8 @@
 {
   "name": "clippendence-day",
-  "version": "0.2.0",
-  "author": "FamousAspect (https://famousaspect.com/)",
+  "version": "0.6.0",
+  "author": "FamousAspect, LLC (https://famousaspect.com/)",
+  "homepage": "https://famousaspect.com/",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -11,6 +12,8 @@
   "scripts": {
     "start": "node server.mjs",
     "build": "node build.mjs",
+    "profile": "node examples/profile.mjs",
+    "test:production": "node examples/run.mjs",
     "test": "node --test --test-timeout=20000 \"test/*.test.mjs\""
   },
   "dependencies": {

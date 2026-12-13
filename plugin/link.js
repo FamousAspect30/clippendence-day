@@ -101,7 +101,7 @@ window.clipLink = (() => {
         client.close();
         reject(new Error(reason));
       }
-      function closed() { fail("The local session is unavailable or pairing was revoked."); }
+      function closed() { fail("Waiting for a local MCP client. Check the server settings or pairing if this continues."); }
       function send() {
         try { client.send(JSON.stringify(message)); } catch { closed(); }
       }
@@ -139,12 +139,12 @@ window.clipLink = (() => {
     if (response.type !== "sessions" || response.nonce !== token ||
         !Array.isArray(sessions) || !Array.isArray(devices) ||
         !await verify(key, ["sessions", token, sessions, devices], response.proof)) {
-      throw new Error("Could not verify the local session list.");
+      throw new Error("Could not verify the list of local MCP clients.");
     }
     return { sessions, devices };
   }
 
-  async function resume(client, device, session, editor, label) {
+  async function resume(client, device, session, editor, label, permitted) {
     try {
       const token = nonce();
       const [reply, key] = await Promise.all([
@@ -155,13 +155,13 @@ window.clipLink = (() => {
       if (reply.type !== "challenge" || reply.sessionId !== session.id || reply.nonce !== token ||
           !/^[a-f0-9]{32}$/.test(reply.challenge) ||
           !await verify(key, ["server", ...identity], reply.proof)) {
-        throw new Error("Could not verify the chosen session.");
+        throw new Error("Could not verify the local MCP client.");
       }
-      const result = await exchange(client, {
-        type: "resume", editor, label, proof: await sign(key, ["resume", ...identity, editor, label])
-      });
+      const proof = await sign(key, ["resume", ...identity, editor, label]);
+      if (!permitted()) throw new Error("Sharing stopped.");
+      const result = await exchange(client, { type: "resume", editor, label, proof });
       if (result.type !== "paired" || !uuid.test(result.id) || result.session?.id !== session.id) {
-        throw new Error("Could not resume this session.");
+        throw new Error("Could not reconnect to the local MCP client.");
       }
       return result;
     } catch (error) {

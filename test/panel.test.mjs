@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { webcrypto } from 'node:crypto';
+import { randomUUID, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -24,7 +24,12 @@ function loadScripts(page) {
 const scripts = loadScripts(html);
 
 test('the packaged background plugin opens a single sidebar for each supported editor', () => {
-  assert.equal(config.version, '0.2.0');
+  assert.equal(config.version, '0.6.0');
+  assert.equal(config.offered, 'FamousAspect, LLC');
+  assert.match(background.description, /FamousAspect, LLC/);
+  assert.match(html, /FamousAspect, LLC/);
+  assert.doesNotMatch(html, /\bCodex\b|\bid="sessions"|choose a session/i);
+  assert.doesNotMatch(html, /<textarea\b|\bid="(?:suggestion|draft|paste|dismiss)"|Paste at current selection/i);
   assert.equal(background.type, 'background');
   assert.deepEqual(background.EditorsSupport.toSorted(), ['cell', 'pdf', 'slide', 'word']);
   assert.equal(background.isViewer, true);
@@ -112,38 +117,65 @@ async function waitFor(check, message, timeout = 4000) {
 }
 
 async function openPanel(t, editorType, {
-  browser = browserProfile(), editorSubType, path = 'C:\\Documents\\' + editorType + '.test'
+  browser = browserProfile(), editorSubType, isViewMode = false, path = 'C:\\Documents\\' + editorType + '.test'
 } = {}) {
   const controls = {};
   for (const [tag, id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)) {
     controls[id] = element(tag);
   }
   const selection = { text: 'Initial', rows: 1, columns: 1, areas: 1 };
-  const pasted = [];
+  const edits = [];
   const range = {
     GetAreas: () => ({ GetCount: () => selection.areas }),
     GetRowsCount: () => selection.rows, GetColumnsCount: () => selection.columns,
     GetAddress: () => '$B$2', GetText: () => selection.text
   };
+  const sheet = {
+    GetName: () => 'Data',
+    GetSelection: () => range,
+    GetRange(address) {
+      const key = address.replaceAll('$', '');
+      assert.ok(['B2', 'C3:D4'].includes(key), 'Unexpected write address ' + address);
+      const size = key === 'B2' ? 1 : 2;
+      return {
+        GetAddress: () => address,
+        GetText: () => key === 'B2' ? selection.text : [['A', 'B'], ['C', 'D']],
+        GetRowsCount: () => size, GetColumnsCount: () => size,
+        GetNumberFormat: () => 'General',
+        SetValue(value) {
+          const data = structuredClone(value);
+          if (key === 'B2') selection.text = Array.isArray(data) ? data[0][0] : data;
+          edits.push({ address: key, value: key === 'B2' ? selection.text : data });
+          return true;
+        }
+      };
+    }
+  };
   const field = { GetClassType: () => 'text', GetValue: () => 'private' };
   const Api = {
     GetFullName: () => path,
-    GetActiveSheet: () => ({ GetSelection: () => range, GetName: () => 'Data' }),
+    GetActiveSheet: () => sheet,
+    GetSheet: name => name === sheet.GetName() ? sheet : null,
     GetDocument: () => editorType === 'pdf'
       ? { GetAllFields: () => [{ ...field, GetFullName: () => 'Name' }] }
       : { GetAllForms: () => [{ ...field, GetFormKey: () => 'Name' }] }
   };
   const plugin = {
-    info: { editorType, editorSubType, isViewMode: editorType === 'pdf' || editorSubType === 'pdf' },
+    info: { editorType, editorSubType, isViewMode },
     executeMethod(name, args, done) {
+      if (name === 'GetSelectionType') return done(selection.text ? 'text' : 'none');
       if (name === 'GetSelectedText') return done(selection.text);
-      assert.equal(name, 'PasteText');
-      pasted.push(args[0]);
+      assert.ok(['ReplaceTextSmart', 'PasteText'].includes(name), 'Unexpected method ' + name);
+      edits.push({ name, args: structuredClone(args) });
       done(true);
     },
     callCommand(command, close, recalc, done) {
       // ONLYOFFICE executes serialized commands outside the sidebar's scope.
-      done(vm.runInNewContext('(' + command.toString() + ')()', { Api }));
+      const result = vm.runInNewContext('(' + command.toString() + ')()', {
+        Api, Asc: { scope: structuredClone(window.Asc.scope) }
+      });
+      if (selection.holdCommand) selection.finish = () => done(result);
+      else done(result);
     }
   };
   const events = new Map();
@@ -151,7 +183,7 @@ async function openPanel(t, editorType, {
   let id;
   let opened = false;
   const window = {
-    Asc: { plugin }, document: { getElementById: id => controls[id], createElement: element },
+    Asc: { plugin, scope: {} }, document: { getElementById: id => controls[id], createElement: element },
     crypto: webcrypto, TextEncoder, setTimeout, clearTimeout, clearInterval,
     setInterval(...args) {
       const timer = setInterval(...args);
@@ -195,9 +227,9 @@ async function openPanel(t, editorType, {
     await controls.pair.onsubmit({ preventDefault() {} });
     assert.equal(controls.connected.hidden, false, controls.status.textContent);
     assert.ok(id);
-    return { id, controls, selection, pasted };
+    return { id, controls, selection, edits };
   }
-  return { controls, selection, pasted, connect, close, hasSocket: () => opened, get id() { return id; } };
+  return { controls, selection, edits, connect, close, hasSocket: () => opened, get id() { return id; } };
 }
 
 async function pairPanel(t, editorType, code) {
@@ -245,12 +277,38 @@ test('offline preview displays a range, refuses oversized selections and clears 
   assert.equal(controls.sample.textContent, '');
 });
 
-test('a PDF reported as a document subtype pairs as a PDF in viewer mode', async t => {
-  const panel = await openPanel(t, 'word', { editorSubType: 'pdf' });
-  const { value } = await startServer(t);
-  const { controls } = await panel.connect((await value('get_pairing_code')).code);
+test('range reads require per-workbook opt-in and stop when revoked during a request', async t => {
+  const { value, call } = await startServer(t);
+  const { id, controls, selection } = await pairPanel(t, 'cell', (await value('get_pairing_code')).code);
+  const target = { sheet: 'Data', address: 'C3:D4' };
+  const read = () => call('read_range', { id, target });
+  assert.equal(controls.ranges.hidden, false);
+  assert.equal(controls.allowRanges.checked, false);
+  assert.match((await read()).content[0].text, /Share any range/);
+  controls.allowRanges.checked = true;
+  assert.deepEqual(await value('read_range', { id, target }), { ...target, values: [['A', 'B'], ['C', 'D']] });
+  selection.holdCommand = true;
+  const pending = read();
+  await waitFor(() => selection.finish, 'No range read was issued');
+  controls.allowRanges.checked = false;
+  selection.finish();
+  assert.match((await pending).content[0].text, /Range sharing stopped/);
+  controls.allowRanges.checked = true;
+  controls.disconnect.onclick();
+  assert.equal(controls.allowRanges.checked, false);
+});
+
+test('a PDF reported as a document subtype stays read-only in viewer mode', async t => {
+  const panel = await openPanel(t, 'word', { editorSubType: 'pdf', isViewMode: true });
+  const { value, call } = await startServer(t);
+  const { controls, id, edits } = await panel.connect((await value('get_pairing_code')).code);
   assert.equal((await value('list_documents')).documents[0].editor, 'pdf');
-  assert.equal(controls.paste.hidden, true);
+  assert.match(controls.access.textContent, /read-only/);
+  assert.equal((await value('read_selection', { id })).text, 'Initial');
+  const blocked = await call('write_text', { id, text: 'Blocked' });
+  assert.ok(blocked.isError);
+  assert.match(blocked.content[0].text, /read-only/);
+  assert.deepEqual(edits, []);
 });
 
 test('packaged sidebar through MCP with simulated ONLYOFFICE hosts', { timeout: 15_000 }, async t => {
@@ -258,7 +316,8 @@ test('packaged sidebar through MCP with simulated ONLYOFFICE hosts', { timeout: 
   for (const editor of ['word', 'cell', 'slide', 'pdf']) {
     await t.test(editor, async t => {
       const { code } = await value('get_pairing_code');
-      const { id, controls, selection, pasted } = await pairPanel(t, editor, code);
+      const { id, controls, selection, edits } = await pairPanel(t, editor, code);
+      assert.equal(controls.ranges.hidden, editor !== 'cell');
       const read = () => value('read_selection', { id });
       const key = editor === 'cell' ? 'values' : 'text';
       assert.equal((await read())[key], 'Initial');
@@ -296,20 +355,34 @@ test('packaged sidebar through MCP with simulated ONLYOFFICE hosts', { timeout: 
         assert.equal(controls.fields.hidden, true);
       }
 
-      assert.deepEqual(await value('propose_text', { id, text: 'Draft' }), {
-        staged: true, applied: false
-      });
-      assert.ok((await call('propose_text', { id, text: 'Override' })).isError);
-      assert.deepEqual(pasted, []);
-      assert.equal(controls.draft.value, 'Draft');
-      assert.equal(controls.paste.hidden, editor === 'pdf');
-      await controls.paste.onclick();
-      assert.deepEqual(pasted, editor === 'pdf' ? [] : ['Draft']);
+      assert.match(controls.access.textContent, /immediately/);
+      assert.match(controls.access.textContent, /existing formatting/);
+      selection.text = 'Selected';
+      selection.rows = selection.areas = 1;
+      const written = await value('write_text', { id, text: 'Replacement' });
+      assert.equal(written.applied, true);
+      if (editor === 'cell') {
+        assert.deepEqual(written, { applied: true, sheet: 'Data', address: 'B2', rows: 1, columns: 1 });
+        assert.deepEqual(edits, [{ address: 'B2', value: 'Replacement' }]);
+        assert.equal((await read()).values, 'Replacement');
+        const target = { sheet: 'Data', address: 'C3:D4' };
+        const grid = await value('write_text', { id, text: 'A\tB\nC\tD', target });
+        assert.deepEqual(grid, { applied: true, ...target, rows: 2, columns: 2 });
+        assert.deepEqual(edits[1], { address: 'C3:D4', value: [['A', 'B'], ['C', 'D']] });
+        assert.deepEqual(await read(), { sheet: 'Data', address: '$B$2', values: 'Replacement' });
+      } else if (editor === 'pdf') {
+        assert.deepEqual(edits, [{ name: 'PasteText', args: ['Replacement'] }]);
+      } else {
+        assert.deepEqual(edits, [{ name: 'ReplaceTextSmart', args: [['Replacement'], '\t', '\n'] }]);
+        selection.text = '';
+        assert.equal((await value('write_text', { id, text: 'At caret' })).applied, true);
+        assert.deepEqual(edits[1], { name: 'PasteText', args: ['At caret'] });
+      }
     });
   }
 });
 
-test('manual sharing lets a sheet feed a slide suggestion with one pairing and no automatic edits', async t => {
+test('one pairing lets an agent read a shared sheet and immediately update a shared slide', async t => {
   const server = await startServer(t);
   const { value } = server;
   const browser = browserProfile();
@@ -334,14 +407,10 @@ test('manual sharing lets a sheet feed a slide suggestion with one pairing and n
   sheet.selection.text = '$12,000';
   const data = await value('read_selection', { id: sheet.id });
   assert.deepEqual(data, { sheet: 'Data', address: '$B$2', values: '$12,000' });
-  await value('propose_text', { id: slide.id, text: 'Budget: ' + data.values });
-  assert.equal(sheet.controls.suggestion.hidden, true);
-  assert.equal(slide.controls.draft.value, 'Budget: $12,000');
-  slide.controls.dismiss.onclick();
-  assert.equal(slide.controls.suggestion.hidden, true);
-  assert.equal(slide.controls.draft.value, '');
-  assert.deepEqual(slide.pasted, []);
-  assert.deepEqual(sheet.pasted, []);
+  const result = await value('write_text', { id: slide.id, text: 'Budget: ' + data.values });
+  assert.equal(result.applied, true);
+  assert.deepEqual(slide.edits, [{ name: 'ReplaceTextSmart', args: [['Budget: $12,000'], '\t', '\n'] }]);
+  assert.deepEqual(sheet.edits, []);
 });
 
 test('a saved pairing works in another editor after restarting both ONLYOFFICE and the server', async t => {
@@ -402,11 +471,12 @@ test('automatic mode respects exclusions, pause, private mode and stop sharing a
   assert.deepEqual(await documentNames(server), ['Form.pdf', 'Memo.docx']);
 
   controls.allowFields.checked = true;
-  await server.value('propose_text', { id: first.id, text: 'Pending' });
+  const id = first.id;
   await controls.pause.onclick();
   await waitFor(async () => !(await documentNames(server)).length, 'Pause did not disconnect all panels');
   assert.equal(controls.allowFields.checked, false);
-  assert.equal(controls.draft.value, '');
+  assert.ok((await server.call('write_text', { id, text: 'Blocked' })).isError);
+  assert.deepEqual(first.edits, []);
   await controls.pause.onclick();
   await waitFor(async () => (await documentNames(server)).length === 2, 'Resume missed a document');
   assert.deepEqual(await documentNames(server), ['Form.pdf', 'Memo.docx']);
@@ -438,7 +508,89 @@ test('automatic mode waits for explicit sharing when ONLYOFFICE cannot identify 
   assert.deepEqual(await documentNames(server), ['Untitled draft', 'cell.test']);
 });
 
-test('a remembered automatic profile waits for a choice between multiple new sessions', async t => {
+// Each stdio client gets its own document IDs, even for the same open file.
+async function expectFiles(servers, labels, timeout = 4000) {
+  const expected = [...labels].sort();
+  await waitFor(async () => {
+    const lists = await Promise.all(servers.map(documentNames));
+    return lists.every(list => list.length === expected.length &&
+      list.every((label, i) => label === expected[i]));
+  }, 'Expected all clients to see ' + JSON.stringify(expected), timeout);
+}
+
+test('two clients can edit a shared sheet in turn but an overlapping edit is rejected', async t => {
+  const profile = await testProfile();
+  const first = await startServer(t, [], profile, 'desktop-assistant');
+  const second = await startServer(t, [], profile, 'cli-harness');
+  const isolated = await startServer(t);
+  const panel = await openPanel(t, 'cell');
+  await panel.connect((await first.value('get_pairing_code')).code);
+  await expectFiles([first, second], ['cell.test']);
+  assert.equal(panel.controls.indicator.textContent, 'Sharing with 2 clients');
+  assert.deepEqual(await documentNames(isolated), []);
+  assert.deepEqual(await first.value('list_paired_devices'), await second.value('list_paired_devices'));
+  assert.equal((await first.value('list_paired_devices')).devices.length, 1);
+  const [{ documents: [a] }, { documents: [b] }] = await Promise.all(
+    [first, second].map(server => server.value('list_documents'))
+  );
+  assert.notEqual(a.id, b.id);
+  assert.ok((await second.call('read_selection', { id: a.id })).isError);
+  panel.selection.text = 'First selection';
+  assert.equal((await first.value('read_selection', { id: a.id })).values, 'First selection');
+  panel.selection.text = 'Second selection';
+  assert.equal((await second.value('read_selection', { id: b.id })).values, 'Second selection');
+  panel.selection.holdCommand = true;
+  const writing = first.value('write_text', { id: a.id, text: 'First' });
+  await waitFor(() => panel.selection.finish, 'No editor command was issued');
+  const busy = await second.call('write_text', { id: b.id, text: 'Overlap' });
+  panel.selection.holdCommand = false;
+  panel.selection.finish();
+  assert.equal((await writing).applied, true);
+  assert.ok(busy.isError);
+  assert.match(busy.content[0].text, /busy/);
+  assert.equal((await second.value('read_selection', { id: b.id })).values, 'First');
+  assert.equal((await second.value('write_text', { id: b.id, text: 'Second' })).applied, true);
+  assert.equal((await first.value('read_selection', { id: a.id })).values, 'Second');
+  assert.deepEqual(panel.edits, [{ address: 'B2', value: 'First' }, { address: 'B2', value: 'Second' }]);
+});
+
+test('a client started after sharing joins without a click and survives the first client exiting', async t => {
+  const profile = await testProfile();
+  const first = await startServer(t, [], profile);
+  const panel = await openPanel(t, 'word');
+  await panel.connect((await first.value('get_pairing_code')).code);
+  const second = await startServer(t, [], profile);
+  await expectFiles([first, second], ['word.test'], 10000);
+  const { documents: [{ id }] } = await second.value('list_documents');
+  await first.client.close();
+  assert.equal((await second.value('read_selection', { id })).text, 'Initial');
+  assert.equal(panel.controls.connected.hidden, false);
+  await waitFor(() => panel.controls.indicator.textContent === 'Sharing with 1 client',
+    'Did not remove the closed client from the indicator');
+  const third = await startServer(t, [], profile);
+  await expectFiles([second, third], ['word.test'], 10000);
+  assert.equal((await second.value('read_selection', { id })).text, 'Initial');
+  await panel.controls.disconnect.onclick();
+  await expectFiles([second, third], []);
+});
+
+test('stop sharing while all clients are offline cancels any future reconnection', async t => {
+  const profile = await testProfile();
+  const first = await startServer(t, [], profile);
+  const panel = await openPanel(t, 'cell');
+  await panel.connect((await first.value('get_pairing_code')).code);
+  await first.client.close();
+  await waitFor(() => panel.controls.connected.hidden, 'Client still connected');
+  assert.equal(panel.controls.disconnect.hidden, false);
+  panel.controls.disconnect.onclick();
+  const second = await startServer(t, [], profile);
+  await panel.controls.refresh.onclick();
+  assert.deepEqual(await documentNames(second), []);
+  await share(panel);
+  await expectFiles([second], ['cell.test']);
+});
+
+test('saved automatic sharing reconnects to multiple new clients after a full restart', async t => {
   const profile = await testProfile();
   const browser = browserProfile();
   const first = await startServer(t, [], profile);
@@ -450,64 +602,99 @@ test('a remembered automatic profile waits for a choice between multiple new ses
 
   const one = await startServer(t, [], profile);
   const two = await startServer(t, [], profile);
-  const other = await openPanel(t, 'slide', { browser });
-  assert.equal(other.controls.mode.value, 'automatic');
-  assert.equal(other.controls.sessions.value, '');
-  assert.equal(other.controls.share.disabled, true);
-  assert.deepEqual(await documentNames(one), []);
-  assert.deepEqual(await documentNames(two), []);
-  await two.client.close();
-  await other.controls.refresh.onclick();
-  assert.equal(other.controls.sessions.value, '');
-  assert.equal(other.controls.share.disabled, true);
-  assert.deepEqual(await documentNames(one), []);
-  await change(other.controls.sessions, (await one.value('get_session_info')).id);
-  assert.deepEqual(await documentNames(one), ['slide.test']);
+  const slide = await openPanel(t, 'slide', { browser });
+  assert.equal(slide.controls.mode.value, 'automatic');
+  assert.equal(slide.controls.pair.hidden, true);
+  await expectFiles([one, two], ['slide.test'], 10000);
 });
 
-test('closing the selected session does not silently share with the remaining session', async t => {
+test('file controls apply to all clients and revocation from either client ends sharing', async t => {
   const profile = await testProfile();
-  // Keep the directory listener alive so a failed refresh cannot masquerade as a privacy check.
-  const other = await startServer(t, [], profile);
-  const selected = await startServer(t, [], profile);
-  const selectedId = (await selected.value('get_session_info')).id;
-  const otherId = (await other.value('get_session_info')).id;
-  const panel = await openPanel(t, 'cell');
-  await panel.connect((await selected.value('get_pairing_code')).code);
-  const { controls } = panel;
-  await change(controls.mode, 'automatic');
-  assert.equal(controls.sessions.value, selectedId);
-  assert.ok(controls.sessions.options.some(option => option.value === otherId));
-  assert.deepEqual(await documentNames(selected), ['cell.test']);
-  await selected.client.close();
-  await waitFor(() => controls.connected.hidden, 'The original connection stayed open');
-  await controls.refresh.onclick();
-  assert.ok(controls.sessions.options.some(option => option.value === otherId));
-  assert.equal(controls.sessions.value, '');
-  assert.equal(controls.share.disabled, true);
-  assert.deepEqual(await documentNames(other), []);
-  await change(controls.sessions, otherId);
-  assert.deepEqual(await documentNames(other), ['cell.test']);
-});
-
-test('switching the Codex session routes a file only to the selected server', async t => {
-  const profile = await testProfile();
+  const browser = browserProfile();
   const first = await startServer(t, [], profile);
   const second = await startServer(t, [], profile);
-  const { id } = await second.value('get_session_info');
-  const panel = await openPanel(t, 'word');
-  const { controls } = panel;
-  await panel.connect((await first.value('get_pairing_code')).code);
-  const oldDocument = panel.id;
-  await controls.refresh.onclick();
-  assert.ok(controls.sessions.options.some(option => option.value === id));
-  assert.deepEqual(await documentNames(second), []);
-  await change(controls.sessions, id);
-  if (controls.connected.hidden) await share(panel);
-  await waitFor(async () => !(await documentNames(first)).length, 'Original session retained access');
-  assert.deepEqual(await documentNames(second), ['word.test']);
-  assert.notEqual(panel.id, oldDocument);
-  assert.equal((await first.call('read_selection', { id: oldDocument })).isError, true);
+  const clients = [first, second];
+  const sheet = await openPanel(t, 'cell', { browser });
+  await sheet.connect((await first.value('get_pairing_code')).code);
+  const word = await openPanel(t, 'word', { browser });
+  await expectFiles(clients, ['cell.test']);
+  await share(word);
+  await expectFiles(clients, ['cell.test', 'word.test']);
+  await change(sheet.controls.mode, 'automatic');
+  const pdf = await openPanel(t, 'pdf', { browser });
+  await expectFiles(clients, ['cell.test', 'pdf.test', 'word.test']);
+  await change(pdf.controls.exclude, true);
+  await expectFiles(clients, ['cell.test', 'word.test']);
+  await word.controls.disconnect.onclick();
+  await expectFiles(clients, ['cell.test']);
+  await sheet.controls.pause.onclick();
+  await expectFiles(clients, []);
+  await sheet.controls.pause.onclick();
+  await expectFiles(clients, ['cell.test']);
+  await change(sheet.controls.mode, 'private');
+  await expectFiles(clients, []);
+  await change(sheet.controls.mode, 'automatic');
+  await expectFiles(clients, ['cell.test']);
+  const { devices: [device] } = await first.value('list_paired_devices');
+  await second.value('forget_device', { id: device.id });
+  await expectFiles(clients, []);
+  await waitFor(async () => !sheet.controls.pair.hidden && !await browser.savedKey(device.id),
+    'Revoked device remained paired');
+});
+
+test('legacy session preferences retain trust without expanding automatic access on upgrade', async t => {
+  const profile = await testProfile();
+  const browser = browserProfile();
+  const first = await startServer(t, [], profile);
+  const sheet = await openPanel(t, 'cell', { browser });
+  await sheet.connect((await first.value('get_pairing_code')).code);
+  sheet.close();
+  await expectFiles([first], []);
+  const key = 'clippendence-day.profile.v2';
+  const { device } = JSON.parse(browser.values.get(key));
+  const target = randomUUID();
+  const group = randomUUID();
+  const second = await startServer(t, [], profile);
+  for (const mode of ['private', 'automatic']) {
+    browser.values.set(key, JSON.stringify({ device, mode, paused: false, target, group, choose: true }));
+    const upgraded = await openPanel(t, 'cell', { browser });
+    assert.equal(upgraded.controls.mode.value, mode === 'private' ? 'private' : 'manual');
+    assert.equal(upgraded.controls.pair.hidden, true);
+    await upgraded.controls.refresh.onclick();
+    await expectFiles([first, second], []);
+    if (mode === 'automatic') {
+      await share(upgraded);
+      await expectFiles([first, second], ['cell.test']);
+      assert.equal((await first.value('list_paired_devices')).devices.length, 1);
+    }
+    upgraded.close();
+  }
+});
+
+test('v0.3 automatic sharing stays manual until the user chooses automatic direct edits', async t => {
+  const browser = browserProfile();
+  const server = await startServer(t);
+  const sheet = await openPanel(t, 'cell', { browser });
+  await sheet.connect((await server.value('get_pairing_code')).code);
+  sheet.close();
+  await expectFiles([server], []);
+  const key = 'clippendence-day.profile.v2';
+  const { device } = JSON.parse(browser.values.get(key));
+  browser.values.set(key, JSON.stringify({ device, mode: 'automatic', paused: true }));
+  const upgraded = await openPanel(t, 'word', { browser });
+  assert.equal(upgraded.controls.mode.value, 'manual');
+  assert.equal(upgraded.controls.indicator.textContent, 'Paused');
+  assert.equal(upgraded.controls.pair.hidden, true);
+  await upgraded.controls.pause.onclick();
+  await upgraded.controls.refresh.onclick();
+  await expectFiles([server], []);
+  assert.equal(upgraded.controls.mode.value, 'manual');
+  await change(upgraded.controls.mode, 'automatic');
+  assert.deepEqual(JSON.parse(browser.values.get(key)), { device, mode: 'automatic', paused: false, directEdits: true });
+  await expectFiles([server], ['word.test']);
+  const slide = await openPanel(t, 'slide', { browser });
+  assert.equal(slide.controls.mode.value, 'automatic');
+  await expectFiles([server], ['slide.test', 'word.test']);
 });
 
 test('device management revokes another profile and forgets the local profile', async t => {
@@ -543,7 +730,9 @@ test('device management revokes another profile and forgets the local profile', 
 });
 
 test('one-file pairing works with unavailable storage and when remembering is turned off', async t => {
-  const server = await startServer(t);
+  const profile = await testProfile();
+  const server = await startServer(t, [], profile);
+  const other = await startServer(t, [], profile);
   for (const browser of [null, browserProfile()]) {
     const panel = await openPanel(t, 'cell', { browser });
     const { controls } = panel;
@@ -554,6 +743,7 @@ test('one-file pairing works with unavailable storage and when remembering is tu
     }
     await panel.connect((await server.value('get_pairing_code')).code);
     assert.deepEqual(await server.value('list_paired_devices'), { devices: [] });
+    assert.deepEqual(await documentNames(other), []);
     assert.equal((await server.value('read_selection', { id: panel.id })).values, 'Initial');
     panel.close();
   }

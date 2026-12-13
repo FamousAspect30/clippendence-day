@@ -10,7 +10,9 @@
 <body>
   <header>
     <img src="clip@2x.png" width="34" height="34" alt="">
-    <div><strong>Clippendence Day</strong><div id="editor">Opening editor…</div></div>
+    <div><strong>Clippendence Day</strong><div id="editor">Opening editor…</div>
+      <div class="publisher">Published by FamousAspect, LLC</div>
+    </div>
   </header>
   <main>
     <div class="line">
@@ -26,9 +28,8 @@
         <option value="private">Private</option>
       </select>
       <p id="policy"></p>
-      <label for="sessions">Codex session</label>
       <div class="line">
-        <select id="sessions"></select>
+        <p>All local MCP clients using this pairing, including clients started later, can edit shared files immediately.</p>
         <button type="button" id="refresh" class="secondary compact">Refresh</button>
       </div>
       <label class="check"><input type="checkbox" id="exclude"> Exclude this file</label>
@@ -44,13 +45,14 @@
         </div>
       </section>
       <label for="label">Name for this file</label>
-      <input id="label" maxlength="255" placeholder="e.g. Budget draft">
+      <input id="label" maxlength="255" placeholder="e.g. Team budget">
       <p id="scope"></p>
       <form id="pair">
         <label for="code">Pairing code</label>
         <input id="code" required type="password" autocomplete="off" placeholder="Paste code">
-        <p>Ask Codex for a Clippendence Day code. Use it once within five minutes.</p>
+        <p>Ask your MCP client for a Clippendence Day code. Use it once within five minutes.</p>
         <label class="check"><input id="remember" type="checkbox" disabled> Remember this computer</label>
+        <p id="pairScope">Remembering connects all local MCP clients using this pairing, including clients started later. Leave unchecked to share only with the client that issued the code.</p>
         <label id="deviceNameLabel" for="deviceName" hidden>Device name</label>
         <input id="deviceName" maxlength="80" placeholder="Computer name" value="ONLYOFFICE Desktop" hidden>
         <p id="storageNotice" hidden>Local storage is unavailable. You can still connect just this file.</p>
@@ -62,15 +64,9 @@
       <strong id="file"></strong>
       <p id="access"></p>
       <label id="fields" class="check" hidden><input type="checkbox" id="allowFields"> Share form field names and types</label>
-      <button class="secondary" id="disconnect">Stop sharing</button>
+      <label id="ranges" class="check" hidden><input type="checkbox" id="allowRanges" autocomplete="off"> Share any range in this workbook, including hidden cells</label>
     </section>
-    <section id="suggestion" hidden>
-      <label for="draft">Suggested text</label>
-      <textarea id="draft" rows="8" readonly></textarea>
-      <p id="instruction"></p>
-      <button id="paste">Paste at current selection</button>
-      <button class="secondary" id="dismiss">Dismiss</button>
-    </section>
+    <button class="secondary" id="disconnect" type="button" hidden>Stop sharing</button>
     <details id="manage" hidden>
       <summary>Manage devices</summary>
       <p id="thisDevice"></p>

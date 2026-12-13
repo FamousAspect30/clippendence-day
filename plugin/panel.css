@@ -27,7 +27,7 @@ header {
   background: #162f4d;
   border-bottom: 3px solid #e15a44;
 }
-#editor { font-size: 12px; color: #c5d8ef; }
+#editor, .publisher { font-size: 12px; color: #c5d8ef; }
 main { padding: 16px 14px; }
 #local { margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 #local button { margin-top: 0; }
@@ -43,7 +43,7 @@ main { padding: 16px 14px; }
 }
 label { font-weight: 600; }
 p { font-size: 13px; margin: 10px 0; color: var(--muted); }
-input:not([type=checkbox]), textarea, select, button {
+input:not([type=checkbox]), select, button {
   width: 100%;
   padding: 9px;
   margin: 5px 0 10px;
@@ -51,7 +51,6 @@ input:not([type=checkbox]), textarea, select, button {
   border-radius: 6px;
   font: inherit;
 }
-textarea { resize: vertical; }
 button { font-weight: 600; cursor: pointer; background: #ad3426; color: white; border-color: transparent; }
 button.secondary { color: inherit; background: transparent; border-color: var(--line); }
 button:disabled { opacity: .6; cursor: default; }
@@ -60,13 +59,12 @@ button:enabled:hover { box-shadow: inset 0 0 0 2px currentColor; }
 #status { font-weight: 600; }
 #status.error { color: var(--error); }
 #fields { font-size: 13px; }
-#suggestion { padding-top: 14px; border-top: 1px solid var(--line); }
 footer { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; color: var(--muted); font-size: 12px; line-height: 1.8; }
 footer a { color: inherit; text-underline-offset: 2px; }
 
 [hidden] { display: none !important; }
 .line { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-.line select { flex: 1; min-width: 0; }
+.line p { flex: 1; margin: 4px 0; }
 button.compact { font-size: 12px; padding: 7px; width: auto; margin: 4px 0; }
 #indicator { font-weight: 600; font-size: 13px; }
 #indicator::before {

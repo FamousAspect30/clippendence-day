@@ -1,11 +1,11 @@
 {
   "name": "Clippendence Day",
-  "offered": "FamousAspect",
+  "offered": "FamousAspect, LLC",
   "guid": "asc.{AC02867D-C632-43A8-B256-290E422212B3}",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "variations": [
     {
-      "description": "Pair once, share selections with your chosen MCP session and review suggestions.",
+      "description": "By FamousAspect, LLC. Create local files through MCP. Pair once to read selections and edit shared files directly in ONLYOFFICE.",
       "EditorsSupport": ["word", "cell", "slide", "pdf"],
       "url": "background.html",
       "icons": ["clip.png", "clip@2x.png"],

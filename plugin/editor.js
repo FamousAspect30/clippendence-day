@@ -17,8 +17,8 @@ window.clipEditor = (() => {
     return call(done => plugin.executeMethod(name, args, done));
   }
 
-  async function query(command) {
-    const raw = await call(done => plugin.callCommand(command, false, false, done));
+  async function query(command, recalculate = false) {
+    const raw = await call(done => plugin.callCommand(command, false, recalculate, done));
     if (typeof raw !== "string") throw new Error("This editor mode does not support that operation.");
     const data = JSON.parse(raw);
     if (data.error) throw new Error(data.error);
@@ -59,6 +59,203 @@ window.clipEditor = (() => {
     return result;
   }
 
+  // Runs in ONLYOFFICE. Resolve the destination and write it in the same
+  // command. Do not activate a sheet or select the target before operating.
+  function sheetCommand() {
+    const { action, target, values } = Asc.scope.clipWrite;
+    const fail = error => JSON.stringify({ error });
+    const sheet = target ? Api.GetSheet(target.sheet) : Api.GetActiveSheet();
+    if (!sheet || (target && sheet.GetName() !== target.sheet)) return fail("Sheet not found.");
+
+    let address;
+    if (target) {
+      address = target.address;
+    } else {
+      const selection = sheet.GetSelection();
+      if (selection.GetAreas().GetCount() !== 1) return fail("Select a single range.");
+      address = selection.GetAddress(true, true, "xlA1", false);
+    }
+    function cell(ref) {
+      const match = /^\$?([A-Z]{1,3})\$?([1-9]\d{0,6})$/i.exec(ref);
+      if (!match) return null;
+      let col = 0;
+      for (const ch of match[1].toUpperCase()) col = col * 26 + ch.charCodeAt(0) - 64;
+      return { col, row: Number(match[2]) };
+    }
+    function a1(row, col) {
+      let letters = "";
+      while (col > 0) {
+        col--;
+        letters = String.fromCharCode(65 + col % 26) + letters;
+        col = Math.floor(col / 26);
+      }
+      return letters + row;
+    }
+    if (action === "insert_columns") {
+      const { column, count } = target;
+      const firstRow = sheet.GetRange(a1(1, column) + ":" + a1(1, column + count - 1));
+      const full = firstRow && typeof firstRow.GetEntireColumn === "function" && firstRow.GetEntireColumn();
+      if (!full || typeof full.Insert !== "function" || typeof sheet.GetUsedRange !== "function") {
+        return fail("This version of ONLYOFFICE cannot insert whole columns.");
+      }
+      if (full.GetRowsCount() !== 1048576 || full.GetColumnsCount() !== count) {
+        return fail("Cannot resolve the requested whole columns.");
+      }
+      const usedEdge = () => {
+        const used = sheet.GetUsedRange();
+        if (!used) return 0;
+        const end = cell(used.GetAddress(true, true, "xlA1", false).split(":").pop());
+        if (!end) return null;
+        if (used.GetRowsCount() === 1 && used.GetColumnsCount() === 1 && used.GetText() === "") return 0;
+        return end.col;
+      };
+      const before = usedEdge();
+      if (before === null || before + count > 16384) return fail("Cannot safely shift the last used column.");
+      // Insert is a void method. Check that the used edge moved when there
+      // were values to shift, and never retry an unconfirmed structural edit.
+      if (full.Insert("right") === false || (before >= column && usedEdge() !== before + count)) {
+        return fail("Column insertion not confirmed. Check the sheet before retrying.");
+      }
+      return JSON.stringify({ applied: true, sheet: target.sheet, column, count });
+    }
+    const refs = String(address).split(":");
+    const start = cell(refs[0]);
+    if (!start || refs.length > 2) return fail("Use a single A1 cell or rectangle.");
+    if (action === "read_range") {
+      const end = refs.length === 1 ? start : cell(refs[1]);
+      if (!end || end.row > 1048576 || end.col > 16384 || end.row < start.row || end.col < start.col) {
+        return fail("Use a valid A1 range.");
+      }
+      const height = end.row - start.row + 1, width = end.col - start.col + 1;
+      if (height * width > 1000) return fail("Read up to 1,000 cells.");
+      const range = sheet.GetRange(target.address);
+      if (!range || range.GetRowsCount() !== height || range.GetColumnsCount() !== width) {
+        return fail("Cannot resolve the target cells.");
+      }
+      const result = JSON.stringify({
+        sheet: target.sheet, address: range.GetAddress(true, true, "xlA1", false), values: range.GetText()
+      });
+      if (result.length > 32000) return fail("Read a smaller range.");
+      return result;
+    }
+    if (action === "set_hyperlink") {
+      if (refs.length !== 1 || start.row > 1048576 || start.col > 16384) return fail("Specify one cell.");
+      if (typeof sheet.SetHyperlink !== "function") return fail("This version of ONLYOFFICE cannot add hyperlinks.");
+      const ref = a1(start.row, start.col);
+      const range = sheet.GetRange(ref);
+      if (!range || range.GetRowsCount() !== 1 || range.GetColumnsCount() !== 1) return fail("Cannot resolve the cell.");
+      const label = target.label || range.GetText() || target.url;
+      if (typeof label !== "string" || /^\s*=/.test(label)) return fail("Supply a plain link label.");
+      // Some releases internally select the hyperlink destination. Restore
+      // the current selection only if it changed, without switching sheets.
+      const active = Api.GetActiveSheet().GetName() === target.sheet;
+      const selected = active && sheet.GetSelection();
+      if (selected && selected.GetAreas().GetCount() !== 1) return fail("Select one range before linking.");
+      const before = selected && selected.GetAddress(true, true, "xlA1", false);
+      let linked;
+      try {
+        linked = sheet.SetHyperlink(ref, target.url, null, null, label);
+      } finally {
+        if (before && sheet.GetSelection().GetAddress(true, true, "xlA1", false) !== before) {
+          const previous = sheet.GetRange(before);
+          if (previous && typeof previous.Select === "function") previous.Select();
+        }
+      }
+      if (linked !== true) return fail("ONLYOFFICE did not confirm the hyperlink. Check the sheet before retrying.");
+      return JSON.stringify({ applied: true, sheet: target.sheet, address: ref });
+    }
+    const rows = values.length;
+    const columns = values[0].length;
+    const bottom = start.row + rows - 1;
+    const right = start.col + columns - 1;
+    if (bottom > 1048576 || right > 16384) return fail("The values would extend past the sheet.");
+    if (target && refs.length === 2) {
+      const end = cell(refs[1]);
+      if (!end || end.row !== bottom || end.col !== right) {
+        return fail("The values must match the target rectangle.");
+      }
+    }
+    const first = a1(start.row, start.col);
+    const dest = rows * columns === 1 ? first : first + ":" + a1(bottom, right);
+    const range = sheet.GetRange(dest);
+    if (!range || range.GetRowsCount() !== rows || range.GetColumnsCount() !== columns) {
+      return fail("Cannot resolve the target cells.");
+    }
+    // Keep ordinary decimals numeric so existing amount/percentage masks work.
+    // Escape literal IDs, dates, links and other text ONLYOFFICE might autoformat.
+    // A Text-formatted cell already treats the apostrophe as a literal character.
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < columns; c++) {
+        const value = values[r][c];
+        if (!value || (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(value) && value.replace(/\D/g, "").length <= 15)) continue;
+        const numeric = /^\s*(?:[\d+.,($£€¥-]|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[ .-]*\d)/i;
+        const literal = /^['#]|^(?:true|false)$|@|(?:https?|ftp):\/\/|^www\./i;
+        if (!literal.test(value) && !(numeric.test(value) && /\d/.test(value))) continue;
+        if (sheet.GetRange(a1(start.row + r, start.col + c)).GetNumberFormat() !== "@") {
+          values[r][c] = "'" + value;
+        }
+      }
+    }
+    if (range.SetValue(rows * columns === 1 ? values[0][0] : values) !== true) {
+      return fail("ONLYOFFICE could not write to the target cells. Check sheet protection.");
+    }
+    return JSON.stringify({ applied: true, sheet: sheet.GetName(), address: dest, rows, columns });
+  }
+
+  async function writeSheet(text, target) {
+    // Ignore one trailing record delimiter, preserving empty cells and rows.
+    const values = text.replace(/\n$/, "").split("\n").map(line => line.split("\t"));
+    const width = values[0].length;
+    if (values.length * width > 1000 || values.some(row => row.length !== width)) {
+      throw new Error("Send a rectangle of up to 1,000 tab-separated cells.");
+    }
+    if (values.some(row => row.some(value => /^\s*=/.test(value)))) {
+      throw new Error("Send plain values without spreadsheet formulas.");
+    }
+    return runSheet("write_text", target, values);
+  }
+
+  async function runSheet(action, target, values) {
+    const scope = window.Asc.scope ??= {};
+    scope.clipWrite = { action, target, values };
+    try {
+      return await query(sheetCommand, action !== "read_range");
+    } finally {
+      delete scope.clipWrite;
+    }
+  }
+
+  async function sheetAction(action, target, permitted) {
+    if (plugin.info.editorType !== "cell") throw new Error("This action requires a spreadsheet.");
+    if (!permitted() || (action !== "read_range" && plugin.info.isViewMode)) {
+      throw new Error("This file is no longer shared or editable.");
+    }
+    if (!target || typeof target.sheet !== "string" || !target.sheet.trim() || target.sheet.length > 255) {
+      throw new Error("Specify a worksheet name.");
+    }
+    if (action === "insert_columns") {
+      const { column, count } = target;
+      if (!Number.isInteger(column) || !Number.isInteger(count) || column < 1 || count < 1 || count > 100 ||
+          column + count - 1 > 16384) throw new Error("Specify 1 to 100 columns within the sheet.");
+    } else if (action === "read_range" || action === "set_hyperlink") {
+      if (typeof target.address !== "string" || !target.address || target.address.length > 25) {
+        throw new Error("Supply a valid cell address.");
+      }
+      if (action === "set_hyperlink") {
+        const { url, label } = target;
+        if (typeof url !== "string" || url.length > 2048 || !/^https?:\/\/[^/\\?#]/i.test(url) || /[\s\\\x00-\x1f]/.test(url)) {
+          throw new Error("Use an absolute HTTP or HTTPS URL.");
+        }
+        const parsed = new URL(url);
+        if (!parsed.hostname || parsed.username || parsed.password) throw new Error("Use a URL without credentials.");
+        if (label !== undefined && (typeof label !== "string" || !label || label.length > 8000 || /^\s*=/.test(label))) {
+          throw new Error("Supply a plain link label.");
+        }
+      }
+    } else throw new Error("Unknown spreadsheet action.");
+    return runSheet(action, target);
+  }
+
   function formFields() {
     const doc = Api.GetDocument();
     let fields;
@@ -72,19 +269,60 @@ window.clipEditor = (() => {
     return JSON.stringify({ fields: descriptions, total: fields.length });
   }
 
-  async function readSelection() {
-    if (plugin.info.editorType === "cell") return query(sheetSelection);
-    const text = await method("GetSelectedText", [{
+  function selectedText() {
+    return method("GetSelectedText", [{
       Numbering: false, Math: false, TableCellSeparator: "\t", ParaSeparator: "\n", TabSymbol: "\t"
     }]);
+  }
+
+  async function readSelection() {
+    if (plugin.info.editorType === "cell") return query(sheetSelection);
+    const text = await selectedText();
     if (!text || typeof text !== "string") throw new Error("Highlight text in the editor first.");
     return { text: text.slice(0, 32000), truncated: text.length > 32000 };
   }
 
-  return {
-    filename,
-    readSelection,
-    listFields: () => query(formFields),
-    paste: text => method("PasteText", [text])
-  };
+  async function writeText(text, target, permitted) {
+    const { editorType, editorSubType } = plugin.info;
+    const editor = editorSubType === "pdf" ? "pdf" : editorType;
+    const started = Date.now();
+    const check = () => {
+      if (plugin.info.isViewMode || !permitted()) throw new Error("This file is no longer editable.");
+      // Do not submit a write after slow selection reads outlive the request.
+      if (Date.now() - started >= 10000) throw new Error("Selection check timed out. No edit sent.");
+    };
+    check();
+    text = text.replace(/\r\n?/g, "\n");
+    if (editor === "cell") return writeSheet(text, target);
+    if (target) throw new Error("A target requires a spreadsheet.");
+
+    // Native plain-text insertion inherits the caret/field style. Use smart
+    // replacement for existing text so formatting runs remain in the document.
+    let name = "PasteText";
+    let args = [text];
+    if (editor !== "pdf") {
+      const type = await method("GetSelectionType", []);
+      // A highlighted placeholder in Presentation Editor can be reported as
+      // a drawing or slide even when GetSelectedText returns its highlighted run.
+      const before = type === "text" || editor === "slide" ? await selectedText() : "";
+      if (typeof before === "string" && before) {
+        const paragraphs = text.split("\n");
+        const selected = before.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+        if (selected.split("\n").length !== paragraphs.length) {
+          throw new Error("Match the selected paragraph count to preserve its formatting.");
+        }
+        name = "ReplaceTextSmart";
+        args = [paragraphs, "\t", "\n"];
+      } else if (type !== "none") {
+        throw new Error("Place the cursor in editable text or select text first.");
+      }
+    }
+    check();
+    if (await method(name, args) !== true) {
+      throw new Error("ONLYOFFICE did not confirm the edit. Check the destination before retrying.");
+    }
+    return { applied: true };
+  }
+
+  return { filename, readSelection, writeText, sheetAction, listFields: () => query(formFields) };
 })();

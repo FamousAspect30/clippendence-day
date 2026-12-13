@@ -6,7 +6,7 @@
   const profileKey = "clippendence-day.profile.v2";
   const policies = {
     manual: "Choose Share this file for each file you want to share.",
-    automatic: "All open and newly opened files with detected names share their selections on request. Excluded files stay private.",
+    automatic: "Share all open and newly opened files with detected names. Excluded files stay private.",
     private: "All files stay disconnected until you change this setting."
   };
   let profile;
@@ -14,24 +14,18 @@
   let excluded = false;
   let manual = false;
   let stopped = false;
-  let session;
-  let sessions = [];
+  // All clients share one editor. Keep only one operation in flight.
+  const connections = new Map();
+  const liveCount = () => [...connections.values()].filter(c => c.ready).length;
   let poll;
   let refreshing;
   let closed = false;
-  let socket;
   let editor;
-  let paired = false;
   let busy = false;
 
   function status(message, error = false) {
     byId("status").textContent = message;
     byId("status").classList.toggle("error", error);
-  }
-
-  function dismiss() {
-    byId("draft").value = "";
-    byId("suggestion").hidden = true;
   }
 
   function clearPreview() {
@@ -41,7 +35,7 @@
   }
 
   byId("preview").onclick = async () => {
-    if (!editor || socket || busy) return;
+    if (!editor || connections.size || busy) return;
     busy = true;
     clearPreview();
     byId("connect").disabled = true;
@@ -71,11 +65,17 @@
     }
   };
 
-
   function readProfile() {
     try {
       const saved = JSON.parse(window.localStorage.getItem(profileKey));
-      if (saved?.device?.id && Object.hasOwn(policies, saved.mode)) return saved;
+      if (!saved?.device?.id || !Object.hasOwn(policies, saved.mode)) return null;
+      // Older profiles allowed automatic sharing for review only. Keep the
+      // pairing, pause and exclusions, but require a new choice of Automatic.
+      if (saved.directEdits !== true || Object.hasOwn(saved, "target")) {
+        const mode = saved.mode === "private" ? "private" : "manual";
+        return { device: saved.device, mode, paused: Boolean(saved.paused), directEdits: true };
+      }
+      return saved;
     } catch { /* No storage gives one-time pairing only. */ }
     return null;
   }
@@ -91,44 +91,46 @@
   // Check the profile at request time even if a hidden panel has not yet
   // received the storage event from another document.
   function permitted() {
-    if (!profile) return paired && !closed;
-    const p = readProfile();
-    return !closed && p?.device.id === profile.device.id && wanted(p) &&
-      !isExcluded() && session?.id === p.target;
+    if (closed || isExcluded()) return false;
+    const latest = readProfile();
+    if (!profile) return !latest && liveCount() > 0;
+    return latest?.device.id === profile.device.id && wanted(latest);
   }
 
-  function options(id, rows, selected, placeholder) {
-    const items = rows.map(row => {
+  function showDevices(devices) {
+    const select = byId("devices");
+    const selected = select.value;
+    const items = devices.map(device => {
       const option = document.createElement("option");
-      option.value = row.id;
-      option.textContent = row.name;
+      option.value = device.id;
+      option.textContent = device.name + " · " + device.id.slice(0, 8) +
+        (device.id === profile?.device.id ? " (this computer)" : "");
       return option;
     });
-    if (placeholder) {
-      const empty = document.createElement("option");
-      empty.value = "";
-      empty.textContent = placeholder;
-      items.unshift(empty);
-    }
-    byId(id).replaceChildren(...items);
-    byId(id).value = selected || items[0]?.value || "";
+    select.replaceChildren(...items);
+    select.value = items.find(item => item.value === selected)?.value ||
+      items.find(item => item.value !== profile?.device.id)?.value || items[0]?.value || "";
+    select.onchange();
   }
 
   function render() {
-    const waiting = Boolean(socket && !paired);
-    const blocked = !enabled(profile) || excluded;
-    byId("indicator").textContent = paired ? "Sharing" :
+    const count = liveCount();
+    const paired = count > 0;
+    const connecting = connections.size > 0 && !paired;
+    const pending = Boolean(wanted(profile) && !excluded && !paired);
+    byId("indicator").textContent = paired ? "Sharing with " + count + (count === 1 ? " client" : " clients") :
       profile?.paused ? "Paused" : profile?.mode === "private" ? "Private" :
-      excluded ? "Excluded" : waiting ? "Connecting…" : "Local only";
+      excluded ? "Excluded" : connecting ? "Connecting…" : pending ? "Waiting for a client" : "Local only";
     byId("indicator").classList.toggle("live", paired);
     for (const id of ["preferences", "manage", "pause"]) byId(id).hidden = !profile;
     byId("unshared").hidden = paired;
     byId("connected").hidden = !paired;
+    byId("disconnect").hidden = !paired && !pending;
     byId("pair").hidden = Boolean(profile);
-    byId("share").hidden = !profile;
-    byId("share").disabled = blocked || waiting || busy || !session;
-    byId("connect").disabled = byId("preview").disabled = waiting || busy || !editor;
-    byId("label").disabled = waiting;
+    byId("share").hidden = !profile || pending;
+    byId("share").disabled = !enabled(profile) || excluded || connecting || busy;
+    byId("connect").disabled = byId("preview").disabled = connecting || busy || !editor;
+    byId("label").disabled = connecting;
     if (!profile) return;
     byId("mode").value = profile.mode;
     byId("policy").textContent = policies[profile.mode];
@@ -142,14 +144,10 @@
   }
 
   function disconnect(message, error = false) {
-    const client = socket;
-    socket = null;
-    paired = false;
-    busy = false;
-    client?.close();
-    dismiss();
+    for (const { socket } of connections.values()) socket.close();
+    connections.clear();
     byId("allowFields").checked = false;
-    byId("paste").disabled = false;
+    byId("allowRanges").checked = false;
     status(message, error);
     render();
   }
@@ -161,15 +159,17 @@
     editor = type;
     byId("editor").textContent = names[editor];
     byId("fields").hidden = editor !== "word" && editor !== "pdf";
-    const scope = editor === "cell"
-      ? "The assistant can read the selected range, including hidden cells, while connected."
-      : "The assistant can read the text you select while connected.";
-    byId("scope").textContent = byId("access").textContent = scope;
-
-    byId("paste").hidden = Boolean(plugin.info.isViewMode);
-    byId("instruction").textContent = plugin.info.isViewMode
-      ? "You can copy this suggestion in viewer mode."
-      : "Check the current selection before pasting. Pasting may overwrite its contents.";
+    byId("ranges").hidden = editor !== "cell";
+    byId("allowRanges").checked = false;
+    const read = editor === "cell"
+      ? "Clients can read the selected range, including hidden cells. Other ranges require the checkbox below."
+      : "Clients can read selected text.";
+    const write = editor === "cell"
+      ? "They can write cells, insert columns and add hyperlinks."
+      : "They can replace selected text or insert text at the cursor.";
+    byId("scope").textContent = byId("access").textContent = read + " " + (plugin.info.isViewMode
+      ? "This file is read-only in viewer mode."
+      : write + " Edits apply immediately using the existing formatting.");
 
     const [name, storage] = await Promise.all([window.clipEditor.filename(), link.init()]);
     byId("label").value = name;
@@ -190,21 +190,14 @@
     window.addEventListener("storage", event => {
       if (!event.key || event.key === profileKey || event.key === exclusionKey) sync();
     });
-    poll = setInterval(() => sync(!socket && enabled(profile) &&
-      !excluded && (wanted(profile) || !sessions.length)), 3500);
+    // Discover late arrivals even while other MCP clients are connected.
+    poll = setInterval(() => sync(wanted(profile) && !excluded), 3500);
     await sync(true);
   };
 
-  function stage(text) {
-    if (typeof text !== "string" || !text || text.length > 8000) throw new Error("Invalid suggestion.");
-    if (!byId("suggestion").hidden) throw new Error("Review the pending suggestion first.");
-    byId("draft").value = text;
-    byId("suggestion").hidden = false;
-    return { staged: true, applied: false };
-  }
-
-  async function handle(client, request) {
-    if (client !== socket || !permitted()) return disconnect("Sharing stopped.");
+  async function handle(connection, request) {
+    if (!active(connection)) return;
+    if (!permitted()) return disconnect("Sharing stopped.");
     const response = { type: "result", requestId: request.requestId };
     if (busy) {
       response.error = "Editor is busy. Try again.";
@@ -216,6 +209,23 @@
             response.result = await window.clipEditor.readSelection();
             status("Shared the current selection.");
             break;
+          case "read_range":
+          case "insert_columns":
+          case "set_hyperlink": {
+            const write = request.action !== "read_range";
+            if (!write && (byId("ranges").hidden || !byId("allowRanges").checked)) {
+              throw new Error("Enable “Share any range” in the workbook sidebar first.");
+            }
+            if (write && plugin.info.isViewMode) throw new Error("This file is read-only in viewer mode.");
+            const result = await window.clipEditor.sheetAction(request.action, request.target,
+              () => active(connection) && connection.socket.readyState === WebSocket.OPEN && permitted());
+            if (!write && !byId("allowRanges").checked) throw new Error("Range sharing stopped.");
+            if (write && result?.applied !== true) throw new Error("Check the sheet before retrying the edit.");
+            response.result = result;
+            if (!write) status("Shared " + result.sheet + " " + result.address + ".");
+            else status(request.action === "insert_columns" ? "Inserted columns." : "Added a hyperlink.");
+            break;
+          }
           case "list_form_fields":
             if (byId("fields").hidden || !byId("allowFields").checked) {
               throw new Error("Enable form field sharing in the sidebar first.");
@@ -224,10 +234,18 @@
             if (!byId("allowFields").checked) throw new Error("Field sharing stopped.");
             status("Shared form field names and types.");
             break;
-          case "propose_text":
-            response.result = stage(request.text);
-            status("New suggestion for review.");
+          case "write_text": {
+            if (plugin.info.isViewMode) throw new Error("This file is read-only in viewer mode.");
+            if (typeof request.text !== "string" || !request.text || request.text.length > 8000) {
+              throw new Error("Provide 1 to 8,000 characters of plain text.");
+            }
+            const result = await window.clipEditor.writeText(request.text, request.target,
+              () => active(connection) && connection.socket.readyState === WebSocket.OPEN && permitted());
+            if (result?.applied !== true) throw new Error("Check the editor before retrying the edit.");
+            response.result = result;
+            status("Applied the edit using the existing formatting.");
             break;
+          }
           default:
             throw new Error("Unsupported action.");
         }
@@ -235,18 +253,19 @@
         response.error = err.message;
         status(response.error, true);
       } finally {
-        if (socket === client) busy = false;
+        busy = false;
+        render();
       }
     }
-    if (socket !== client) return;
+    if (!active(connection)) return;
     if (!permitted()) return disconnect("Sharing stopped.");
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(JSON.stringify(response));
+    if (connection.socket.readyState === WebSocket.OPEN) {
+      connection.socket.send(JSON.stringify(response));
     }
   }
 
   function saveProfile(next) {
-    window.localStorage.setItem(profileKey, JSON.stringify(next));
+    window.localStorage.setItem(profileKey, JSON.stringify({ ...next, directEdits: true }));
   }
 
   function update(change) {
@@ -269,20 +288,15 @@
     const changedDevice = next?.device.id !== profile?.device.id;
     if (changedDevice || next?.mode === "private" || blocked) manual = false;
     if (changedDevice) stopped = false;
-    if (changedDevice) {
-      session = null;
-      sessions = [];
-      options("devices", []);
-      options("sessions", [], "", "Looking for sessions…");
-    }
     excluded = blocked;
     profile = next;
-    if (socket && (changedDevice || (profile && !permitted()))) disconnect("Sharing stopped.");
-    render();
-    if (!profile) return;
+    if (changedDevice) showDevices([]);
+    if (changedDevice || (connections.size && profile && !permitted())) disconnect("");
     if (changed) status("");
     if (excluded) status("Excluded from sharing.");
-    if (profile.paused) status("Sharing paused in all files.");
+    if (profile?.paused) status("Sharing paused in all files.");
+    render();
+    if (!profile) return;
     if (refreshing) {
       await refreshing;
       if (!closed && changed) return sync(true);
@@ -296,89 +310,93 @@
     try {
       const directory = await link.discover(device);
       if (closed || profile?.device.id !== device.id) return;
-      sessions = directory.sessions;
-      session = sessions.find(item => item.id === profile.target);
-      const latest = readProfile();
-      if (!session && latest?.device.id === device.id && latest.target === profile.target) {
-        // Once we ask for a choice, closing one candidate isn't consent to
-        // share with another. Only a fresh, unambiguous restart can reconnect.
-        if (sessions.length > 1 && !latest.choose) {
-          profile = { ...latest, choose: true };
-          saveProfile(profile);
-        } else if (sessions.length === 1 && !latest.choose && sessions[0].group !== latest.group) {
-          session = sessions[0];
-          profile = { ...latest, target: session.id, group: session.group };
-          saveProfile(profile);
-        }
-      }
-      options("sessions", sessions, session?.id, !session && "Choose a session");
-      const devices = directory.devices.map(item => ({
-        id: item.id, name: item.name + " · " + item.id.slice(0, 8) + (item.id === device.id ? " (this computer)" : "")
-      }));
-      options("devices", devices, devices.find(item => item.id !== device.id)?.id);
-      byId("devices").onchange();
-      render();
-      if (!session) return status("Ask Codex for its session name, then choose it below.");
-      if (!socket && wanted(profile) && !excluded) await connect();
+      showDevices(directory.devices);
+      if (!permitted()) return;
+      // An unavailable peer must not delay or disconnect healthy siblings.
+      const missing = directory.sessions.filter(peer => !connections.has(peer.id));
+      await Promise.all(missing.map(peer => connect(peer)));
     } catch (error) {
-      if (!closed && profile?.device.id === device.id && !paired) {
-        sessions = [];
-        session = null;
-        options("sessions", [], "", "Unavailable");
-        render();
+      // The process serving discovery can exit while other clients stay
+      // active. Retry discovery on the next tick without dropping their work.
+      if (!closed && profile?.device.id === device.id && !liveCount() && permitted()) {
         status(error.message, true);
       }
     }
   }
 
-  async function connect(pairing) {
-    if (socket || closed || busy || !editor) return;
+  function active(connection) {
+    return connections.get(connection.id) === connection;
+  }
+
+  function lost(connection, message, error = false) {
+    if (!active(connection)) return;
+    connections.delete(connection.id);
+    if (!liveCount()) {
+      byId("allowFields").checked = false;
+      byId("allowRanges").checked = false;
+      status(message, error);
+    }
+    render();
+  }
+
+  async function connect(peer, pairing) {
+    if (closed || !editor || (pairing && (profile || connections.size || busy))) return;
+    if (!pairing && (connections.has(peer.id) || !permitted())) return;
     const label = byId("label").value.trim();
     if (!label) return status("Enter a name for this file.", true);
-    if (!pairing && (!session || !permitted())) return;
     clearPreview();
-    status("Connecting…");
-    let client;
+    if (!liveCount()) status("Connecting…");
+    const connection = { id: peer.id ?? Symbol("pairing"), ready: false };
     try {
-      client = socket = link.socket(pairing ? pairing.port : session.port);
+      const socket = connection.socket = link.socket(peer.port);
+      connections.set(connection.id, connection);
       render();
       const result = pairing
-        ? await link.exchange(client, { type: "pair", code: pairing.code, label, editor,
+        ? await link.exchange(socket, { type: "pair", code: pairing.code, label, editor,
           ...(pairing.remember ? { remember: true, deviceName: byId("deviceName").value.trim() || "ONLYOFFICE Desktop" } : {}) })
-        : await link.resume(client, profile.device, session, editor, label);
-      if (client !== socket) return;
+        : await link.resume(socket, profile.device, peer, editor, label,
+            () => active(connection) && permitted());
+      if (!active(connection)) return;
       if (result.type !== "paired" || !result.id) throw new Error("Pairing failed. Request a new code.");
       if (pairing?.remember) {
         const device = await link.save(result);
-        if (client !== socket) return;
-        session = result.session;
-        saveProfile({ device, target: session.id, group: session.group, mode: "manual", paused: false });
+        if (!active(connection)) return;
+        if (readProfile()) throw new Error("A different file already paired this computer.");
+        saveProfile({ device, mode: "manual", paused: false });
         profile = readProfile();
         if (!profile) throw new Error("Could not save the pairing.");
+        connections.delete(connection.id);
+        connection.id = result.session.id;
+        connections.set(connection.id, connection);
         manual = true;
         stopped = false;
       }
-      if (profile && !permitted()) return disconnect("Sharing stopped.");
-      if (client.readyState !== WebSocket.OPEN) throw new Error("Session disconnected.");
-      paired = true;
-      client.onclose = event => {
-        if (client !== socket) return;
+      if (socket.readyState !== WebSocket.OPEN) throw new Error("Client disconnected.");
+      connection.ready = true;
+      if (!permitted()) return disconnect("Sharing stopped.");
+      socket.onclose = event => {
+        if (!active(connection)) return;
         if (event.code === 4001 && profile) return clearDevice(profile.device, "Pairing revoked.");
-        disconnect(profile ? "Waiting for Codex to reconnect…" : "Connection closed.");
+        lost(connection, profile ? "Waiting for a local MCP client…" : "Connection closed.");
       };
-      client.onmessage = event => {
-        if (client !== socket) return;
+      socket.onmessage = event => {
+        if (!active(connection)) return;
         let message;
         try { message = JSON.parse(event.data); }
-        catch { return disconnect("Invalid response from Codex.", true); }
-        if (message?.type === "request") handle(client, message);
+        catch { return socket.close(); }
+        if (message?.type === "request") handle(connection, message);
       };
       byId("file").textContent = label;
       render();
-      status("Connected. Waiting for a request.");
+      if (liveCount() === 1) status("Connected. Waiting for a request.");
       if (pairing?.remember) await sync(true);
     } catch (error) {
-      if (client === socket || !socket) disconnect(error.message, true);
+      connection.socket?.close();
+      if (!connection.socket) {
+        if (!liveCount()) status(error.message, true);
+      } else {
+        lost(connection, error.message, true);
+      }
     }
   }
 
@@ -387,7 +405,7 @@
   };
   byId("pair").onsubmit = event => {
     event.preventDefault();
-    if (profile || socket || busy) return;
+    if (profile || connections.size || busy) return;
     const code = byId("code").value.trim();
     const match = /^(\d{1,5})-[a-f0-9]{24}$/.exec(code);
     if (!match || Number(match[1]) < 1 || Number(match[1]) > 65535) {
@@ -395,13 +413,14 @@
     }
     if (isExcluded()) return status("This file is excluded. Pair from another file.", true);
     byId("code").value = "";
-    return connect({ port: Number(match[1]), code, remember: byId("remember").checked });
+    return connect({ port: Number(match[1]) }, { code, remember: byId("remember").checked });
   };
   byId("share").onclick = () => {
-    if (!enabled(profile) || excluded || !session) return;
+    if (!enabled(profile) || excluded || busy) return;
+    if (!byId("label").value.trim()) return status("Enter a name for this file.", true);
     stopped = false;
     manual = true;
-    return connect();
+    return sync(true);
   };
   byId("pause").onclick = () => update({ paused: !profile.paused });
   byId("mode").onchange = () => update({ mode: byId("mode").value });
@@ -415,11 +434,6 @@
       return disconnect("Could not save the exclusion. Sharing stopped for this file.", true);
     }
     return sync(true);
-  };
-  byId("sessions").onchange = () => {
-    const target = byId("sessions").value;
-    const selected = sessions.find(item => item.id === target);
-    if (selected) return update({ target, group: selected.group, choose: false });
   };
   byId("refresh").onclick = () => sync(true);
   byId("devices").onchange = () => {
@@ -443,7 +457,7 @@
       const directory = await link.discover(device);
       await link.forget(device, id, directory.sessions[0].port);
     } catch {
-      error = "Could not reach Codex. Use forget_device there to finish revocation.";
+      error = "Could not reach the server. Ask a local MCP client to call forget_device to finish revocation.";
     }
     if (self) return clearDevice(device, error || "This computer was forgotten.");
     status(error || "Device revoked.", Boolean(error));
@@ -452,27 +466,6 @@
   byId("revoke").onclick = () => revoke(byId("devices").value);
   byId("forget").onclick = () => revoke(profile?.device.id);
 
-  byId("paste").onclick = async () => {
-    if (!paired || !permitted() || busy || plugin.info.isViewMode || byId("suggestion").hidden) return;
-    const client = socket;
-    busy = true;
-    byId("paste").disabled = true;
-    try {
-      const result = await window.clipEditor.paste(byId("draft").value);
-      if (socket !== client) return;
-      if (result === false) throw new Error();
-      dismiss();
-      status("Paste requested. Check the result in the editor.");
-    } catch {
-      if (socket === client) status("Check the editor before retrying. You can also copy the text.", true);
-    } finally {
-      if (socket === client) {
-        busy = false;
-        byId("paste").disabled = false;
-      }
-    }
-  };
-  byId("dismiss").onclick = dismiss;
   byId("disconnect").onclick = () => {
     manual = false;
     stopped = true;

@@ -5,14 +5,18 @@ import { basename } from 'node:path';
 import test from 'node:test';
 import { openSocket, pair, receive, respond, serverPath, startServer, testEnvironment } from './support.mjs';
 
-test('starts with eight scoped tools and empty document and device lists', async t => {
+test('starts with scoped tools and empty document and device lists', async t => {
   const { client, call, value } = await startServer(t);
   assert.equal(client.getServerVersion().name, 'clippendence-day');
-  assert.equal(client.getServerVersion().version, '0.2.0');
+  assert.equal(client.getServerVersion().version, '0.6.0');
+  assert.match(client.getServerVersion().description, /FamousAspect, LLC/);
+  assert.equal(client.getServerVersion().websiteUrl, 'https://famousaspect.com/');
+  assert.match((await value('get_session_info')).name, /^MCP [A-F0-9]{8}$/);
   const { tools } = await client.listTools();
   assert.deepEqual(tools.map(tool => tool.name).sort(), [
-    'forget_device', 'get_pairing_code', 'get_session_info', 'list_documents',
-    'list_form_fields', 'list_paired_devices', 'propose_text', 'read_selection'
+    'create_file', 'edit_file', 'export_file', 'forget_device', 'get_pairing_code', 'get_session_info',
+    'insert_columns', 'list_documents', 'list_file_formats', 'list_files', 'list_form_fields', 'list_paired_devices',
+    'open_file', 'open_source', 'preview_file', 'read_file', 'read_range', 'read_selection', 'set_hyperlink', 'verify_file', 'write_text'
   ]);
   for (const tool of tools) assert.equal(tool.inputSchema.additionalProperties, false);
   assert.deepEqual(await value('list_documents'), { documents: [] });
@@ -69,7 +73,7 @@ test('rejects malformed handshakes without consuming a valid code or registering
   });
 });
 
-test('rejects invalid arguments before dispatch and preserves a maximum-length proposal', async t => {
+test('rejects old proposals, styling and invalid arguments before dispatch and preserves plain text', async t => {
   const { call, value } = await startServer(t);
   const { id, socket } = await pair((await value('get_pairing_code')).code, 'slide', 'Deck');
   const invalid = [
@@ -82,21 +86,74 @@ test('rejects invalid arguments before dispatch and preserves a maximum-length p
     ['read_selection', { id: '' }],
     ['read_selection', { id, range: 'A1' }],
     ['list_form_fields', { id }],
-    ['propose_text', { id, text: '' }],
-    ['propose_text', { id, text: 1 }],
-    ['propose_text', { id, text: 'x'.repeat(8001) }]
+    ['propose_text', { id, text: 'Review this first' }],
+    ['write_text', { id, text: '' }],
+    ['write_text', { id, text: 1 }],
+    ['write_text', { id, text: 'x'.repeat(8001) }],
+    ['write_text', { id, text: 'Deck', style: { bold: true } }],
+    ['write_text', { id, text: 'Deck', target: { sheet: 'Budget', address: 'A1' } }]
   ];
   const received = [];
   socket.on('message', data => received.push(JSON.parse(data)));
   for (const [name, args] of invalid) assert.equal((await call(name, args)).isError, true, name);
   const text = 'Résumé\n日付 👋'.padEnd(8000, 'x');
-  const staged = value('propose_text', { id, text });
+  const write = value('write_text', { id, text });
   const request = await receive(socket);
   assert.equal(received.length, 1);
-  assert.equal(request.action, 'propose_text');
-  assert.equal(request.text, text);
-  respond(socket, request, { staged: true, applied: false });
-  assert.deepEqual(await staged, { staged: true, applied: false });
+  assert.deepEqual(request, { type: 'request', requestId: request.requestId, action: 'write_text', text });
+  respond(socket, request, { applied: true });
+  assert.deepEqual(await write, { applied: true });
+});
+
+test('routes plain TSV to one exact spreadsheet address and rejects invalid targets before dispatch', async t => {
+  const { call, value } = await startServer(t);
+  const { id, socket } = await pair((await value('get_pairing_code')).code, 'cell', 'Budget');
+  const sheet = 'FY 26';
+  const text = 'A\tB\r\n0\t42';
+  const invalid = [
+    null, 'A1', {}, { sheet }, { address: 'A1' }, { sheet: '  ', address: 'A1' },
+    { sheet: 'x'.repeat(256), address: 'A1' }, { sheet, address: 'A1', format: 'number' },
+    ...['', 'A', 'A0', 'A01', 'XFE1', 'A1048577', 'A1:', 'B2:A1', 'A1:B2:C3', 'A1,B2',
+      'Other!A1', 'A1:B501'].map(address => ({ sheet, address }))
+  ];
+  const received = [];
+  socket.on('message', data => received.push(JSON.parse(data)));
+  for (const target of invalid) {
+    const response = await call('write_text', { id, text, target });
+    assert.equal(response.isError, true, JSON.stringify(target));
+  }
+  const target = { sheet, address: '$B$2:$C$3' };
+  const write = value('write_text', { id, text, target });
+  const request = await receive(socket);
+  assert.equal(received.length, 1);
+  assert.deepEqual(request, { type: 'request', requestId: request.requestId, action: 'write_text', text, target });
+  const result = { applied: true, ...target, rows: 2, columns: 2 };
+  respond(socket, request, result);
+  assert.deepEqual(await write, result);
+  const lastCell = { sheet, address: 'xfd1048576' };
+  const single = value('write_text', { id, text: 'Last', target: lastCell });
+  const last = await receive(socket);
+  assert.deepEqual(last.target, lastCell);
+  respond(socket, last, { applied: true });
+  assert.deepEqual(await single, { applied: true });
+});
+
+test('write success requires explicit confirmation from the editor', async t => {
+  const { call, value } = await startServer(t);
+  const { id, socket } = await pair((await value('get_pairing_code')).code, 'word', 'Letter');
+  for (const result of [null, {}, { staged: true, applied: false }, { applied: 'true' }]) {
+    const write = call('write_text', { id, text: 'Hi' });
+    respond(socket, await receive(socket), result);
+    const response = await write;
+    assert.equal(response.isError, true);
+    assert.match(response.content[0].text, /did not confirm/);
+  }
+  const write = call('write_text', { id, text: 'Hi' });
+  const { requestId } = await receive(socket);
+  socket.send(JSON.stringify({ type: 'result', requestId, error: 'Read-only document.' }));
+  const denied = await write;
+  assert.equal(denied.isError, true);
+  assert.deepEqual(JSON.parse(denied.content[0].text), { error: 'Read-only document.' });
 });
 
 test('routes overlapping calls by document and request ID, including reversed replies', async t => {
@@ -112,13 +169,14 @@ test('routes overlapping calls by document and request ID, including reversed re
   const nextRead = value('read_selection', { id: sheet.id });
   const nextSelection = await receive(sheet.socket);
   assert.notEqual(selection.requestId, nextSelection.requestId);
-  const stage = value('propose_text', { id: word.id, text: 'Draft' });
-  const proposal = await receive(word.socket);
+  const write = value('write_text', { id: word.id, text: 'Draft' });
+  const edit = await receive(word.socket);
 
   // Even knowing another document's request ID must not let this editor answer it.
   respond(word.socket, selection, { text: 'wrong document' });
-  respond(word.socket, proposal, { staged: true });
-  assert.deepEqual(await stage, { staged: true });
+  respond(sheet.socket, edit, { applied: true, source: 'wrong document' });
+  respond(word.socket, edit, { applied: true });
+  assert.deepEqual(await write, { applied: true });
   respond(sheet.socket, nextSelection, { values: 'newer' });
   assert.deepEqual(await nextRead, { values: 'newer' });
   respond(sheet.socket, nextSelection, { values: 'duplicate' });
@@ -153,7 +211,7 @@ test('disconnect clears all pending calls and old IDs stay invalid after reconne
   assert.equal((await call('list_form_fields', { id })).isError, true);
   const read = call('read_selection', { id });
   await receive(socket);
-  const edit = call('propose_text', { id, text: 'draft' });
+  const edit = call('write_text', { id, text: 'draft' });
   await receive(socket);
   socket.close();
   for (const result of await Promise.all([read, edit])) {

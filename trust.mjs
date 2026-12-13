@@ -10,7 +10,8 @@ const nonce = z.string().regex(/^[a-f0-9]{32}$/);
 const proof = z.string().regex(/^[a-f0-9]{64}$/);
 const deviceRecord = z.strictObject({ id: uuid, name: z.string().min(1).max(80), key: proof });
 const sessionRecord = z.strictObject({
-  id: uuid, group: uuid, name: z.string().max(80), port: z.int().min(1).max(65535), pid: z.int().positive()
+  id: uuid, name: z.string().max(80), port: z.int().min(1).max(65535), pid: z.int().positive(),
+  discoveryPort: z.int().min(1).max(65535)
 });
 const discover = z.strictObject({ type: z.literal('discover'), deviceId: uuid, nonce, proof });
 const hello = z.strictObject({ type: z.literal('hello'), deviceId: uuid, nonce });
@@ -124,22 +125,19 @@ export function createTrust(port) {
   const devices = records(join(directory, 'devices'), deviceRecord);
   const id = randomUUID();
   function available() {
-    return sessions.list().filter(({ pid, id }) => {
+    return sessions.list().filter(({ pid, id, discoveryPort: scope }) => {
       try {
         process.kill(pid, 0); // Test for existence without sending a signal.
-        return true;
+        return scope === discoveryPort;
       } catch (error) {
         if (error.code === 'ESRCH') sessions.remove(id);
         return false;
       }
-    }).map(({ id, group, name, port }) => ({ id, group, name, port }));
+    }).map(({ id, name, port }) => ({ id, name, port }));
   }
 
-  // Losing a selected session must not silently redirect its documents
-  // to an overlapping session that was never selected.
-  const group = available()[0]?.group || randomUUID();
-  const session = { id, group, name: 'Codex ' + id.slice(0, 8).toUpperCase(), port };
-  sessions.add({ ...session, pid: process.pid });
+  const session = { id, name: 'MCP ' + id.slice(0, 8).toUpperCase(), port };
+  sessions.add({ ...session, discoveryPort, pid: process.pid });
 
   const list = () => devices.list().map(({ id, name }) => ({ id, name }));
   const stop = serveDirectory(discoveryPort, ({ deviceId, nonce, proof }) => {
