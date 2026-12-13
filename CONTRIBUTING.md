@@ -8,4 +8,19 @@ Build with Node 22 or later and `npm ci --ignore-scripts`. Run `npm run build`, 
 - Add the English source and all six translations for any new sidebar message. Keep named parameters unchanged. Review both a narrow layout and high-DPI icons before opening a pull request.
 - Use the [production test plan](test/production-plan.md) for performance work. Compare the same inputs and output hashes. Keep private paths, profiles, configuration backups and raw logs out of commits.
 
+## Code map
+
+| Responsibility | Starting points |
+| --- | --- |
+| MCP registration, read-only policy and activity | `server.mjs` |
+| Connection lifecycle, pairing and editor requests | `live/bridge.mjs`, `live/tools.mjs`, `trust.mjs` |
+| Saved files and transaction recovery | `authoring/files.mjs`, `authoring/recovery.mjs` |
+| Thumbnails, native conversion and package verification | `authoring/preview.mjs`, `authoring/converter.mjs`, `authoring/verify.mjs` |
+| Desktop sidebar, discovery and native edit commands | `plugin/panel.js`, `plugin/link.js`, `plugin/editor.js` |
+| Desktop setup, registration and updates | `setup/install.mjs`, `setup/clients.mjs`, `setup/update.mjs` |
+
+Keep revision and permission checks in the request path. Finish all in-flight writes before releasing a file lock or deleting temporary files. Use the [0.9 benchmark](guide/performance-0.9.md) to distinguish workflow changes from server changes.
+
+## Review
+
 Describe the change and its tests in the pull request. Include known limitations and sanitized screenshots for visible changes. Use [private reporting](SECURITY.md) for security issues.

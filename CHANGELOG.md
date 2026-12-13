@@ -5,6 +5,7 @@
 - Redesigned the desktop sidebar with keyboard navigation, theme support, offline localization in seven languages and connection diagnostics.
 - Included light and dark editor and Marketplace artwork at five scales, example screens and offline privacy help.
 - Added a browser accessibility check and onboarding documentation.
+- Reduced repeated preview validation, overlapped independent save steps and bounded concurrent inventory reads. Published the measurements in the repository.
 
 ## 0.8.0
 

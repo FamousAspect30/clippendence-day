@@ -28,8 +28,8 @@ test('the source catalog covers the sidebar, localized attributes and editor err
   const body = source('index.html').split(/<body\b[^>]*>/)[1].split('</body>')[0];
   const labels = body.replace(/<!--[\s\S]*?-->/g, '').split(/<[^>]+>/g);
   for (const [, text] of body.matchAll(/(?:placeholder|aria-label|title|alt)="([^"]+)"/g)) labels.push(text);
-  for (const file of ['panel.js', 'link.js', 'editor.js']) {
-    for (const [, text] of source(file).matchAll(/(?:\b(?:t|status|fail|disconnect|Error)\("|error: ")([^"]+)"(?!\s*\+)/g)) {
+  for (const file of ['panel.js', 'panel-view.js', 'dispatch.js', 'link.js', 'editor.js']) {
+    for (const [, text] of source(file).matchAll(/(?:\b(?:t|status|fail|disconnect|Error)\("|(?:error|message): ")([^"]+)"(?!\s*\+)/g)) {
       labels.push(text);
     }
   }

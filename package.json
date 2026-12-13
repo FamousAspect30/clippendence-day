@@ -18,7 +18,7 @@
     "test:production": "node examples/run.mjs",
     "test": "node --test --test-timeout=120000 \"test/*.test.mjs\"",
     "package:setup": "node setup/package.mjs",
-    "test:setup": "node --test test/clients.test.mjs test/updates.test.mjs test/setup.test.mjs test/doctor.test.mjs"
+    "test:setup": "node --test test/clients.test.mjs test/updates.test.mjs test/setup.test.mjs test/install-files.test.mjs test/doctor.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

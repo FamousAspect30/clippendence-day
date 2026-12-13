@@ -1,3 +1,4 @@
+import { drain } from '../workers.mjs';
 import { execFile } from 'node:child_process';
 import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -111,8 +112,8 @@ async function convertInternal(bytes, from, to, pageCount = 0) {
       (thumbnail[to] ? '<m_oThumbnail><first>' + !pageCount + '</first><format>' + thumbnail[to] +
         '</format><width>1280</width><height>720</height></m_oThumbnail>' : '') +
       '</TaskQueueDataConvert>';
-    await writeFile(input, bytes, { flag: 'wx', mode: 0o600 });
-    await writeFile(config, job, { flag: 'wx', mode: 0o600 });
+    const options = { flag: 'wx', mode: 0o600 };
+    await drain([writeFile(input, bytes, options), writeFile(config, job, options)]);
     try {
       await run(converter, [config], { cwd: dirname(converter), windowsHide: true, env: converterEnvironment(converter),
         timeout: 45000, maxBuffer: 256 * 1024 });

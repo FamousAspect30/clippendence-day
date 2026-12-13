@@ -17,67 +17,33 @@
   let stopped = false;
   // All clients share one editor. Keep only one operation in flight.
   const connections = new Map();
-  const liveCount = () => [...connections.values()].filter(c => c.ready).length;
-  const events = [];
-  const actionNames = {
-    read_selection: "Read selection", list_form_fields: "Read field names",
-    read_range: "Read range", set_hyperlink: "Set hyperlink",
-    insert_columns: "Insert columns", write_text: "Write text"
-  };
-  function record(client, action, ok) {
-    if (!Object.hasOwn(actionNames, action)) return;
-    const item = document.createElement("li");
-    item.textContent = [new Date().toLocaleTimeString(), client, t(actionNames[action]),
-      t(ok ? "Completed" : "Unconfirmed")].join(" · ");
-    byId("emptyActivity").hidden = true;
-    events.unshift(item);
-    if (events.length > 30) events.pop();
-    byId("events").replaceChildren(...events);
+  const view = window.clipPanelView;
+  function liveCount() {
+    let count = 0;
+    for (const peer of connections.values()) if (peer.ready) count++;
+    return count;
   }
-  byId("clearHistory").onclick = () => {
-    byId("emptyActivity").hidden = false;
-    events.length = 0;
-    byId("events").replaceChildren();
-  };
   let poll;
   let refreshing;
   let closed = false;
   let editor;
   let busy = false;
 
-  function status(message, error = false) {
-    byId("status").textContent = t(message);
+  function status(message, error = false, values) {
+    byId("status").textContent = t(message, values);
     byId("status").classList.toggle("error", error);
-  }
-
-  function clearPreview() {
-    byId("snapshot").hidden = true;
-    byId("where").textContent = "";
-    byId("sample").textContent = "";
   }
 
   byId("preview").onclick = async () => {
     if (!editor || connections.size || busy) return;
     busy = true;
-    clearPreview();
+    view.clearPreview();
     byId("connect").disabled = true;
     byId("preview").disabled = true;
     status("Reading selection…");
     try {
       const selection = await window.clipEditor.readSelection();
-      const cells = selection.values;
-      let text = selection.text;
-      if (editor === "cell") {
-        text = Array.isArray(cells)
-          ? cells.map(row => Array.isArray(row) ? row.join("\t") : row).join("\n")
-          : String(cells ?? "");
-      }
-      byId("where").textContent = editor === "cell"
-        ? selection.sheet + " · " + selection.address
-        : t("Selected text");
-      const more = selection.truncated || text.length > 600;
-      byId("sample").textContent = (text.slice(0, 600) || t("(empty)")) + (more ? "…" : "");
-      byId("snapshot").hidden = false;
+      view.preview(editor, selection);
       status("");
     } catch (error) {
       status(error.message, true);
@@ -136,24 +102,22 @@
   }
 
   function render() {
-    const count = liveCount();
-    const paired = count > 0;
+    const clients = [];
+    let mismatch = false;
+    for (const peer of connections.values()) {
+      if (!peer.ready) continue;
+      clients.push(peer.name);
+      if (peer.version !== window.clipVersion) mismatch = true;
+    }
+    const paired = clients.length > 0;
     const connecting = connections.size > 0 && !paired;
     const pending = Boolean(wanted(profile) && !excluded && !paired);
-    byId("indicator").textContent = paired ? t(count === 1 ? "Sharing with {count} client" : "Sharing with {count} clients",{count}) : t(
-      profile?.paused ? "Paused" : profile?.mode === "private" ? "Private" :
-      excluded ? "Excluded" : connecting ? "Connecting…" : pending ? "Waiting for a client" : "Local only");
-    byId("indicator").classList.toggle("live", paired);
+    view.connections({ clients, mismatch, connecting, pending, excluded,
+      mode: profile?.mode, paused: profile?.paused });
     for (const id of ["preferences", "manage", "pause"]) byId(id).hidden = !profile;
     byId("onboarding").hidden = paired || Boolean(profile);
-    if (paired && byId("diagnostics").textContent.includes(t("Pair this computer to check discovery."))) {
-      byId("diagnostics").hidden = true;
-    }
-    byId("mismatch").hidden = ![...connections.values()].some(c => c.ready && c.version !== window.clipVersion);
     byId("unshared").hidden = paired;
     byId("connected").hidden = !paired;
-    if (!paired && !pending) byId("diagnostics").hidden = true;
-    byId("clients").textContent = [...connections.values()].filter(c => c.ready).map(c => c.name).join(", ");
     byId("disconnect").hidden = !paired && !pending;
     byId("pair").hidden = Boolean(profile);
     byId("share").hidden = !profile || pending;
@@ -197,19 +161,9 @@
     byId("fields").hidden = editor !== "word" && editor !== "pdf";
     byId("ranges").hidden = editor !== "cell";
     byId("allowRanges").checked = false;
-    const read = editor === "cell"
-      ? "Clients can read the selected range, including hidden cells. Other ranges require the checkbox below."
-      : "Clients can read selected text.";
-    const write = editor === "cell"
-      ? "They can write cells, insert columns and add hyperlinks."
-      : "They can replace selected text or insert text at the cursor.";
     const readOnly = byId("readOnly");
     readOnly.checked = readOnly.disabled = Boolean(plugin.info.isViewMode);
-    readOnly.onchange = () => {
-      byId("scope").textContent = byId("access").textContent = t(read) + " " + (readOnly.checked
-        ? t("This file is read-only.")
-        : t(write) + " " + t("Edits apply immediately using the existing formatting."));
-    };
+    readOnly.onchange = () => view.describeAccess(editor, readOnly.checked);
     readOnly.onchange();
 
     const [name, storage] = await Promise.all([window.clipEditor.filename(), link.init()]);
@@ -245,56 +199,10 @@
     } else {
       busy = true;
       try {
-        if (byId("readOnly").checked && ["write_text","set_hyperlink","insert_columns"].includes(request.action)) {
-          throw new Error("This file is read-only.");
-        }
-        switch (request.action) {
-          case "read_selection":
-            response.result = await window.clipEditor.readSelection();
-            status("Shared the current selection.");
-            break;
-          case "read_range":
-          case "insert_columns":
-          case "set_hyperlink": {
-            const write = request.action !== "read_range";
-            if (!write && (byId("ranges").hidden || !byId("allowRanges").checked)) {
-              throw new Error("Enable “Share any range” in the workbook sidebar first.");
-            }
-            if (write && plugin.info.isViewMode) throw new Error("This file is read-only in viewer mode.");
-            const result = await window.clipEditor.sheetAction(request.action, request.target,
-              () => active(connection) && connection.socket.readyState === WebSocket.OPEN && permitted() &&
-                (request.action === "read_range" || !byId("readOnly").checked));
-            if (!write && !byId("allowRanges").checked) throw new Error("Range sharing stopped.");
-            if (write && result?.applied !== true) throw new Error("Check the sheet before retrying the edit.");
-            response.result = result;
-            if (!write) status(t("Shared {sheet} {address}.", result));
-            else status(request.action === "insert_columns" ? "Inserted columns." : "Added a hyperlink.");
-            break;
-          }
-          case "list_form_fields":
-            if (byId("fields").hidden || !byId("allowFields").checked) {
-              throw new Error("Enable form field sharing in the sidebar first.");
-            }
-            response.result = await window.clipEditor.listFields();
-            if (!byId("allowFields").checked) throw new Error("Field sharing stopped.");
-            status("Shared form field names and types.");
-            break;
-          case "write_text": {
-            if (plugin.info.isViewMode) throw new Error("This file is read-only in viewer mode.");
-            if (typeof request.text !== "string" || !request.text || request.text.length > 8000) {
-              throw new Error("Provide 1 to 8,000 characters of plain text.");
-            }
-            const result = await window.clipEditor.writeText(request.text, request.target,
-              () => active(connection) && connection.socket.readyState === WebSocket.OPEN && permitted() &&
-                (request.action === "read_range" || !byId("readOnly").checked));
-            if (result?.applied !== true) throw new Error("Check the editor before retrying the edit.");
-            response.result = result;
-            status("Applied the edit using the existing formatting.");
-            break;
-          }
-          default:
-            throw new Error("Unsupported action.");
-        }
+        const connected = () => active(connection) && connection.socket.readyState === WebSocket.OPEN && permitted();
+        const { result, message, values } = await window.clipDispatch(request, connected);
+        response.result = result;
+        status(message, false, values);
       } catch (err) {
         response.error = err.message;
         status(response.error, true);
@@ -303,7 +211,7 @@
         render();
       }
     }
-    record(connection.name, request.action, !response.error);
+    view.record(connection.name, request.action, !response.error);
     if (!active(connection)) return;
     if (!permitted()) return disconnect("Sharing stopped.");
     if (connection.socket.readyState === WebSocket.OPEN) {
@@ -391,7 +299,7 @@
     if (!pairing && (connections.has(peer.id) || !permitted())) return;
     const label = byId("label").value.trim();
     if (!label) return status("Enter a name for this file.", true);
-    clearPreview();
+    view.clearPreview();
     if (!liveCount()) status("Connecting…");
     const connection = { id: peer.id ?? Symbol("pairing"), ready: false };
     try {
@@ -486,27 +394,18 @@
   };
   byId("refresh").onclick = () => sync(true);
   byId("diagnose").onclick = async () => {
-    const report = byId("diagnostics");
-    const lines = [t("Connection check"), editor ? t("Editor ready") : t("Waiting for ONLYOFFICE…")];
     const button = byId("diagnose");
+    const device = readProfile()?.device;
+    const check = { ready: Boolean(editor), remembered: Boolean(device) };
     button.disabled = true;
     try {
-      const device = readProfile()?.device;
-      if (!device) {
-        lines.push(t(liveCount() ? "Local clients found" : "Pair this computer to check discovery."));
-      } else {
-        const { sessions } = await link.discover(device);
-        lines.push(sessions.length ? t("Local clients found") + " · " + sessions.length :
-          t("No local client found. Start your assistant and check its MCP settings."));
-      }
-      if (!byId("mismatch").hidden) lines.push(t("Update both the plugin and server, then restart."));
+      if (device) check.found = (await link.discover(device)).sessions.length;
     } catch {
-      lines.push(liveCount() ? t(liveCount() === 1 ? "Sharing with {count} client" : "Sharing with {count} clients", {count:liveCount()}) :
-        t("No local client found. Start your assistant and check its MCP settings."));
+      // Discovery can be temporarily offline while existing clients still work.
+      check.failed = true;
     } finally {
-      report.textContent = lines.join("\n");
-      report.hidden = false;
       button.disabled = false;
+      view.diagnostics({ ...check, live: liveCount() });
     }
   };
 

@@ -323,3 +323,21 @@ test('native ellipses, directional lines and arrows stay editable across MCP tra
   assert.match(slide,/prst="rect".*val="FF0066"/);
   assert.doesNotMatch(slide,/<p:pic>/);
 });
+
+test('inventory remains sorted, shows locks and omits damaged records during concurrent reads', async t => {
+  const profile = await testProfile();
+  const { value } = await configured(t, profile);
+  const names = ['Zulu','Alpha','Bravo','Tango','Delta','Foxtrot','Echo','Hotel'].map(n => n + '.docx');
+  const files = await Promise.all(names.map(name => value('create_file', { name })));
+  const { directory } = await value('list_files');
+  const [workspace] = await readdir(join(profile.home, 'authored'));
+  const index = join(profile.home, 'authored', workspace);
+  await writeFile(join(index, '0'.repeat(64) + '.json'), '{', { flag: 'wx' });
+  await writeFile(join(directory, '~$' + names[1]), 'locked', { flag: 'wx' });
+  await unlink(files[3].path);
+  const expected = names.filter(name => name !== names[3]).sort((a,b) => a.localeCompare(b));
+  for (const { files: rows } of await Promise.all([value('list_files'), value('list_files')])) {
+    assert.deepEqual(rows.map(f => f.name), expected);
+    assert.deepEqual(rows.filter(f => f.editorEvidence === 'lock').map(f => f.name), [names[1]]);
+  }
+});

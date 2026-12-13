@@ -13,7 +13,9 @@ import { presentation } from './presentation.mjs';
 import { diagram } from './diagram.mjs';
 import { renderFlat } from './flat.mjs';
 import { capabilities, editable, format, officePaths, statePath } from './formats.mjs';
-import { convert, convertPages, isThumbnail, maxBytes } from './converter.mjs';
+import { createPreview } from './preview.mjs';
+import { drain, pooled } from '../workers.mjs';
+import { convert, maxBytes } from './converter.mjs';
 import { digest, manifestLimit, opt, prepareSnapshot, privateWrite, readRegular, readSnapshot,
   recoverInterrupted, snapshots, startSave } from './recovery.mjs';
 
@@ -110,33 +112,7 @@ export function fileStore(isShared = () => false) {
   const { root, index } = directories();
   const file = name => join(root, filename.parse(name));
   const record = name => join(index, keyFor(name) + '.json');
-  // Reuse only images from this server and this exact checked revision.
-  // The caller opts into rendering ahead. Keep one bounded batch in memory.
-  let batch;
-  async function renderedPages(row, type, count) {
-    const key = [row.revision, row.hash, type].join(':');
-    if (batch?.key !== key) {
-      const bytes = type === 'pdf' ? row.raw : nativeBytes(row);
-      batch = { key, images: convertPages(bytes, type, count) };
-    }
-    const current = batch;
-    try { return await current.images; }
-    catch (error) {
-      if (batch === current) batch = undefined;
-      throw error;
-    }
-  }
-  function pageReport(pages) {
-    return { content: [{ type: 'text', text: JSON.stringify({ pages }) }] };
-  }
-  function imageInfo(png) {
-    if (!isThumbnail(png)) throw new Error('Invalid preview image from the local converter.');
-    return { width: png.readUInt32BE(16), height: png.readUInt32BE(20), bytes: png.length, sha256: digest(png) };
-  }
-  function previewResult(png, summary) {
-    return { content: [summary ? { type: 'text', text: JSON.stringify(imageInfo(png)) } :
-      { type: 'image', mimeType: 'image/png', data: png.toString('base64') }] };
-  }
+  const preview = createPreview({renderBase, nativeBytes});
   async function setup() {
     await Promise.all([directory(root), directory(dirname(index), true)]);
     await directory(index, true);
@@ -195,32 +171,41 @@ export function fileStore(isShared = () => false) {
     const {temp, meta} = transaction;
     let committed = false, backup;
     try {
-      const confirm = async (final = false) => {
-        if (expected) {
-          await checkClosed(name);
-          const current = await access(name, !final, true);
-          if (current.revision !== expected) throw new Error('Stale revision. Re-read the file.');
-          if (final) return;
-          if (!current.model) throw new Error('Use live editing tools for imported copies.');
-          backup = prepareSnapshot(current);
-          if (snapshot) {
-            const prior = await readSnapshot(manifest, current, snapshot);
-            model = checked(data.parse(prior.model));
-            importedBytes = prior.raw;
-          } else model = applyEdits(current.model, operations);
-        } else if ((await Promise.all([opt(target), opt(manifest)])).some(Boolean)) {
-          throw new Error('Filename already exists. Choose a new name or use edit_file.');
+      // Recheck the source immediately before publishing. Encoding and
+      // snapshot staging can take long enough for an editor to open it.
+      const confirm = async parseModel => {
+        if (!expected) {
+          if ((await Promise.all([opt(target), opt(manifest)])).some(Boolean)) {
+            throw new Error('Filename already exists. Choose a new name or use edit_file.');
+          }
+          return;
         }
+        await checkClosed(name);
+        const row = await access(name, parseModel, true);
+        if (row.revision !== expected) throw new Error('Stale revision. Re-read the file.');
+        return row;
       };
-      await confirm();
+      const current = await confirm(true);
+      if (current) {
+        if (!current.model) throw new Error('Use live editing tools for imported copies.');
+        backup = prepareSnapshot(current);
+        if (snapshot) {
+          const prior = await readSnapshot(manifest, current, snapshot);
+          model = checked(data.parse(prior.model));
+          importedBytes = prior.raw;
+        } else {
+          model = applyEdits(current.model, operations);
+        }
+      }
       const bytes = importedBytes ?? await encode(name, model, original);
       if (bytes.length > maxBytes) throw new Error('Output exceeds 32 MiB.');
       const hash = digest(bytes);
       const row = { name, hash, revision: digest(token + hash), bytes: bytes.length, model, history:backup?.keep };
-      if (backup) await transaction.archive(backup);
-      await writeFile(temp, bytes, privateWrite);
-      await writeFile(meta, JSON.stringify(row), privateWrite);
-      await confirm(true);
+      const metadata = JSON.stringify(row);
+      const writes = [writeFile(temp, bytes, privateWrite), writeFile(meta, metadata, privateWrite)];
+      if (backup) writes.push(transaction.archive(backup));
+      await drain(writes);
+      await confirm(false);
       await transaction.publish(hash);
       committed = true;
       return { saved: true, ...describe(row) };
@@ -232,13 +217,14 @@ export function fileStore(isShared = () => false) {
     async list() {
       await setup();
       const files = [];
-      for (const entry of await readdir(index)) {
-        if (!/^[0-9a-f]{64}\.json$/.test(entry)) continue;
+      const manifests = (await readdir(index)).filter(entry => /^[0-9a-f]{64}\.json$/.test(entry));
+      await pooled(manifests, 4, async entry => {
         try {
           const row = JSON.parse(await readRegular(join(index, entry), manifestLimit));
-          if (entry === keyFor(row.name) + '.json' && await opt(file(row.name))) files.push({ ...describe(row), editorEvidence: await editorEvidence(row.name) });
+          if (entry !== keyFor(row.name) + '.json' || !await opt(file(row.name))) return;
+          files.push({ ...describe(row), editorEvidence: await editorEvidence(row.name) });
         } catch { /* An unreadable record is never an access grant. */ }
-      }
+      });
       return { directory: root, files: files.sort((a, b) => a.name.localeCompare(b.name)) };
     },
     async create({ name, content, operations }) {
@@ -288,66 +274,19 @@ export function fileStore(isShared = () => false) {
     async verify({ name, render = false, includeContent = false }) {
       const row = await access(name);
       if (!row.model) throw new Error('Verify imported content in the live editor.');
-      const bytes = row.raw;
-      const status = { ...describe(row), ...verifyBytes(bytes, extOf(name)) };
+      const ext = extOf(name);
+      const status = { ...describe(row), ...verifyBytes(row.raw, ext) };
       if (includeContent) status.content = row.model;
       if (render) {
-        const print = ['pdf', 'pdfa'].includes(extOf(name)) ? bytes :
-          await convert(nativeBytes(row), editable[author(row.model)], 'pdf');
-        status.printedPages = verifyBytes(print, 'pdf').pages;
+        status.printedPages = ['pdf','pdfa'].includes(ext) ? status.pages :
+          verifyBytes(await convert(nativeBytes(row), editable[author(row.model)], 'pdf'), 'pdf').pages;
       }
       return status;
     },
-    async preview({ name, index = 1, prefetch = false, summary = false, all = false, savedPdf = false }) {
-      const row = await access(name);
+    async preview(options) {
+      const row = await access(options.name);
       if (!row.model) throw new Error('Preview imported copies in ONLYOFFICE.');
-      let model = row.model;
-      const kind = author(model);
-      if (savedPdf) {
-        const ext = extOf(name);
-        if (!['pdf', 'pdfa'].includes(ext)) throw new Error('Choose a saved PDF for this preview.');
-        if (all && (index !== 1 || !summary)) throw new Error('Use all with summary, starting at index 1.');
-        const count = verifyBytes(row.raw, ext).pages;
-        if (count > 32 || index > count) throw new Error('PDF preview requires a valid page in a file of up to 32 pages.');
-        const images = await renderedPages(row, 'pdf', count);
-        if (!images) throw new Error('The local converter could not render the saved PDF pages.');
-        return all ? pageReport(images.map(imageInfo)) : previewResult(images[index - 1], summary);
-      }
-      if (all && (index !== 1 || !summary || !['slide','diagram'].includes(kind))) {
-        throw new Error('Use all only for a slide or drawing summary, starting at index 1.');
-      }
-      if (kind === 'word') {
-        const groups = [[]];
-        for (const p of model.paragraphs) {
-          if (p.pageBreakBefore && groups.at(-1).length) groups.push([]);
-          groups.at(-1).push(p.pageBreakBefore ? { ...p, pageBreakBefore: false } : p);
-        }
-        if (!groups[index - 1]) throw new Error('Preview index exceeds the number of explicit document sections.');
-        model = { paragraphs: groups[index - 1] };
-      }
-      if (kind !== 'word') {
-        const key = { cell: 'sheets', diagram: 'pages', slide: 'slides' }[kind];
-        const entry = model[key][index - 1];
-        if (!entry) throw new Error('Preview index out of bounds.');
-        if (all && model[key].length > 32) throw new Error('Request individual previews above 32 pages.');
-        if ((all || prefetch) && kind !== 'cell' && model[key].length > 1 && model[key].length <= 32) {
-          const images = await renderedPages(row, editable[kind], model[key].length);
-          if (all && images) return pageReport(images.map(imageInfo));
-          const image = images?.[index - 1];
-          if (image) return previewResult(image, summary);
-        }
-        if (all) {
-          // Older converters can render only one frame per call.
-          const pages = [];
-          for (const one of model[key]) {
-            pages.push(imageInfo(await convert(renderBase({ [key]: [one] }), editable[kind], 'png')));
-          }
-          return pageReport(pages);
-        }
-        model = { [key]: [entry] };
-      }
-      const png = await convert(renderBase(model), editable[author(model)], 'png');
-      return previewResult(png, summary);
+      return preview(row, author(row.model), extOf(row.name), options);
     },
     async open({ name }) {
       await access(name);

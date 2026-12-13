@@ -5,7 +5,7 @@ import config from './plugin/config.json' with {type:'json'};
 
 if (pkg.version !== config.version) throw Error('Update the plugin and server versions together.');
 const files = ['config.json', 'background.html', 'background.js', 'index.html', 'panel.css',
-  'panel.js', 'link.js', 'editor.js', 'i18n.js', 'LICENSE.txt', 'CHANGELOG.md', 'privacy.html'];
+  'panel.js', 'panel-view.js', 'dispatch.js', 'link.js', 'editor.js', 'i18n.js', 'LICENSE.txt', 'CHANGELOG.md', 'privacy.html'];
 const dir = new URL('./plugin/', import.meta.url);
 for (const folder of ['resources','translations']) {
   for (const leaf of (await readdir(new URL(folder+'/',dir),{recursive:true})).sort()) {

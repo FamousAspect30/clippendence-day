@@ -1,3 +1,4 @@
+import { pooled } from '../workers.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { resolve, join } from 'node:path';
@@ -33,18 +34,6 @@ const connect = async (home, config = {}, clientName = 'clippendence-production-
 };
 
 import { makeSpot, sheetName, scriptName, drawingName, deckName, showName, proofName } from './spot.mjs';
-
-// Each filename has its own sequential chain. Cap concurrent conversions
-// to keep the workstation responsive while exercising independent outputs.
-async function pooled(items, count, action) {
-  const pending = items.values();
-  const worker = async () => {
-    for (const item of pending) await action(item);
-  };
-  const results = await Promise.allSettled(Array.from({length:count}, worker));
-  const error = results.find(r => r.status === 'rejected');
-  if (error) throw error.reason;
-}
 
 async function formats(call, home, cue = 'Zoom into shot five', verbose = true) {
   const {catalog} = await call('list_file_formats');

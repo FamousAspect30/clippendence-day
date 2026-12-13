@@ -84,7 +84,10 @@ export function verifyBytes(bytes, ext) {
   const keys = Object.keys(parts);
   const get = part => {
     requireCheck(Object.hasOwn(parts, part), 'missing ' + part);
-    return strFromU8(parts[part]);
+    // Reuse validated text for structural counts. Leave the binary
+    // workbook untouched since only its presence and size are checked.
+    if (typeof parts[part] !== 'string') parts[part] = strFromU8(parts[part]);
+    return parts[part];
   };
   for (const key of keys) if (/\.(xml|rels)$/.test(key)) valid(get(key), key);
   report.partsChecked = keys.length;

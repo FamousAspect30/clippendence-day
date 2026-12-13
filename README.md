@@ -13,7 +13,7 @@ Clippendence Day 0.9.0 connects ONLYOFFICE Desktop Editors to local assistants t
 
 ## Sidebar and help
 
-[Start with one file](guide/sidebar.md) · [Setup and diagnostics](guide/setup.md) · [Contributing](CONTRIBUTING.md)
+[Start with one file](guide/sidebar.md) · [Setup and diagnostics](guide/setup.md) · [Contributing](CONTRIBUTING.md) · [Performance review](guide/performance-0.9.md)
 
 The desktop sidebar follows the editor theme and supports English, Spanish, French, German, Portuguese, Japanese and Simplified Chinese. Expand **Recent activity** to review requests and use **Check connection** to troubleshoot pairing. This build targets Desktop Editors 10 and newer. Web editors are outside this release.
 
