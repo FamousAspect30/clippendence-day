@@ -42,9 +42,6 @@ if (process.platform === 'darwin') {
     'libxcb-shape0', 'libxcb-xinerama0', 'libxcb-render-util0', 'libxcb-keysyms1', 'libxcb-image0',
     'libxcb-icccm4', 'libxcb-randr0', 'libxcb-xkb1', 'libxcb-cursor0', 'libxcb-xfixes0', 'libxcb-sync1',
     'libxcb-util1', 'libxtst6', 'libxmu6', 'libglu1-mesa', 'libgl1', 'libpulse0', 'libcups2t64');
-  const app = '/opt/onlyoffice/desktopeditors';
-  const env = 'LD_LIBRARY_PATH=' + app + ':' + app + '/converter';
-  run('env', env, 'ldd', app + '/DesktopEditors');
 } else {
   // The hosted workspace and LOCALAPPDATA can be on different volumes.
   const parent = join(process.env.LOCALAPPDATA, 'ONLYOFFICE');

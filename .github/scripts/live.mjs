@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readFile, writeFile, readdir, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -22,7 +22,7 @@ const home = homedir();
 const data = {
   win32: join(process.env.LOCALAPPDATA || home, 'ONLYOFFICE/DesktopEditors/data'),
   darwin: join(home, 'Library/Application Support/asc.onlyoffice.ONLYOFFICE/data'),
-  linux: join(home, '.local/share/onlyoffice/desktopeditors')
+  linux: join(home, '.local/share/onlyoffice/desktopeditors/data')
 }[process.platform];
 const pluginHome = join(data, 'sdkjs-plugins');
 const zipName = 'Clippendence-Day-' + { win32:'Windows', darwin:'macOS', linux:'Linux' }[process.platform] + '.zip';
@@ -165,9 +165,5 @@ try {
   for (const socket of probe.clients) socket.terminate();
   probe.close();
   await client.close();
-  console.log('After launch',officePaths());
-  console.log('Test folder', await readdir(join(root,'state/files')));
-  for (const dir of [data,pluginHome,join(data,'data'),join(data,'data/sdkjs-plugins')]) {
-    if (await stat(dir).catch(()=>null)) console.log(dir,(await readdir(dir)).slice(0,25));
-  }
+  console.log('Found editor font cache', Boolean(officePaths().allFonts));
 }
