@@ -42,4 +42,4 @@ If a live check stops after launch, forget the test pairing in the disposable pr
 
 ## Record the outcome
 
-Record the OS, architecture, ONLYOFFICE version and installation format, Node.js version, commit, converter result, and live check result. Mark each skipped step as untested. Only a completed guided check verifies the installed sidebar, live pairing, editing and revocation on that desktop. The PDF comes from the saved sample DOCX. Unsaved workbook edits are checked in the live editor.
+Record the OS, architecture, ONLYOFFICE version and installation format, Node.js version, commit, converter result, and live check result. Mark each skipped step as untested. The guided check covers Plugin Manager, sidebar activation and visual formatting. The hosted check installs a test copy through the plugin folder, automates its sidebar and checks cell values in two live workbooks. The PDF comes from the saved sample DOCX. Unsaved workbook edits are checked in the live editor.

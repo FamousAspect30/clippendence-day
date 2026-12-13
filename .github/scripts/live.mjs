@@ -1,6 +1,5 @@
 // Isolated GUI check. A disposable runner installs the ZIP's plugin scripts in
 // its user profile. Nothing in this file is shipped with the production plugin.
-import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
@@ -127,18 +126,12 @@ async function run() {
   await install();
   for (const [i,name] of names.entries()) {
     const initial = 'Before ' + i, after = 'Updated ' + i;
-    const created = await call('create_file',{name,content:{sheets:[{name:sheet,rows:[[fixture,initial]],widths:[25,25]}]}});
-    if (process.platform === 'linux') {
-      const child = spawn(officePaths().desktop, [created.path], {stdio:['ignore','inherit','inherit'],detached:true});
-      child.on('exit', (code,signal)=>console.log('Desktop process exited',code,signal));
-      child.unref();
-    } else {
-      const result = await call('open_file',{name});
-      assert.ok(result.launched);
-    }
+    await call('create_file',{name,content:{sheets:[{name:sheet,rows:[[fixture,initial]],widths:[25,25]}]}});
+    const result = await call('open_file',{name});
+    assert.ok(result.launched);
     console.log('Launched workbook',i+1);
     let doc;
-    for (let attempt = 0; attempt < 55; attempt++) {
+    for (let attempt = 0; attempt < 60; attempt++) {
       await delay(1000);
       const {documents} = await call('list_documents');
       doc = documents.find(d => d.label === name && d.editor === 'cell');
@@ -173,7 +166,7 @@ try {
   probe.close();
   await client.close();
   console.log('After launch',officePaths());
-  console.log('Workbook folder', await readdir(join(root,'state/files')));
+  console.log('Test folder', await readdir(join(root,'state/files')));
   for (const dir of [data,pluginHome,join(data,'data'),join(data,'data/sdkjs-plugins')]) {
     if (await stat(dir).catch(()=>null)) console.log(dir,(await readdir(dir)).slice(0,25));
   }

@@ -38,7 +38,13 @@ if (process.platform === 'darwin') {
   run('sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y',
     '--no-install-recommends', archive, 'xvfb', 'xauth', 'fonts-liberation',
     'libasound2t64', 'libgbm1', 'libgtk-3-0t64', 'libnss3', 'libxss1', 'libxdamage1', 'libxrandr2',
-    'libxcomposite1', 'libxkbcommon0', 'libxshmfence1', 'libdrm2', 'dbus-x11', 'xdg-utils');
+    'libxcomposite1', 'libxkbcommon0', 'libxshmfence1', 'libdrm2', 'dbus-x11', 'xdg-utils',
+    'libxcb-shape0', 'libxcb-xinerama0', 'libxcb-render-util0', 'libxcb-keysyms1', 'libxcb-image0',
+    'libxcb-icccm4', 'libxcb-randr0', 'libxcb-xkb1', 'libxcb-cursor0', 'libxcb-xfixes0', 'libxcb-sync1',
+    'libxcb-util1', 'libxtst6', 'libxmu6', 'libglu1-mesa', 'libgl1', 'libpulse0', 'libcups2t64');
+  const app = '/opt/onlyoffice/desktopeditors';
+  const env = 'LD_LIBRARY_PATH=' + app + ':' + app + '/converter';
+  run('env', env, 'ldd', app + '/DesktopEditors');
 } else {
   // The hosted workspace and LOCALAPPDATA can be on different volumes.
   const parent = join(process.env.LOCALAPPDATA, 'ONLYOFFICE');

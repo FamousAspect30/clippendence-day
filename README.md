@@ -113,7 +113,7 @@ If your client accepts an `mcpServers` JSON object, add the entry below to its e
 
 Ask the assistant to call `list_file_formats`. Check `editorInstalled` for launching files, `converterInstalled` for PDF and image exports, and `fontsLocated` for rendered text. These flags report file discovery. Run a real export to verify the installation. Open Desktop Editors once to initialize its font cache.
 
-The server checks system and user application folders on Windows and macOS. Linux discovery includes the standard desktop launcher, the installation under `/opt/onlyoffice/desktopeditors` and exported Snap and Flatpak launchers. A sandboxed app may limit file access or leave the converter unavailable to the host. A native DEB or RPM is recommended for conversion.
+The server checks system and user application folders on Windows and macOS. Linux discovery includes the standard desktop launcher, the installation under `/opt/onlyoffice/desktopeditors` and exported Snap and Flatpak launchers. A sandboxed app may limit file access or leave the converter unavailable to the host. A native DEB or RPM is recommended for conversion. On Linux, launch the MCP client from your graphical session. If the client filters its environment, forward your session’s existing display variables (such as `DISPLAY` and `XAUTHORITY` for X11, or `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` for Wayland) for `open_file`.
 
 If needed, set absolute paths in your MCP client’s server environment. Set `CLIPPENDENCE_EDITOR` to the Desktop Editors executable, `CLIPPENDENCE_X2T` to the converter executable, and `CLIPPENDENCE_ALL_FONTS` to its `AllFonts.js` file. Each override takes precedence over discovery. Remove invalid overrides before retrying and restart the server.
 
