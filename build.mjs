@@ -3,6 +3,7 @@ import { isBuiltin } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { zipSync } from 'fflate';
+import { platforms, renderGuide } from './guide/render.mjs';
 import './build-plugin.mjs';
 
 const server = await build({
@@ -56,22 +57,27 @@ const thirdParty = 'Clippendence Day — third-party licenses\n\n' + notices.joi
 const asComments = text => text.trimEnd().split(/\r?\n/).map(line => '// ' + line).join('\n');
 const serverText = asComments(projectLicense) + '\n\n' + bundle.text + '\n' + asComments(thirdParty) + '\n';
 const out = new URL('./dist/', import.meta.url);
-const [template, icon, plugin] = await Promise.all([
-  readFile(new URL('./guide/windows.html', import.meta.url), 'utf8'),
+const [template, icon, plugin, manifest] = await Promise.all([
+  readFile(new URL('./guide/install.html', import.meta.url), 'utf8'),
   readFile(new URL('./plugin/clip@2x.png', import.meta.url), 'base64'),
-  readFile(new URL('Clippendence-Day.plugin', out))
+  readFile(new URL('Clippendence-Day.plugin', out)),
+  readFile(new URL('./package.json', import.meta.url), 'utf8')
 ]);
-const guide = template.replace('{{ICON}}', icon);
-const archive = zipSync({
-  'INSTALL.html': Buffer.from(guide),
+const { version } = JSON.parse(manifest);
+const shared = {
   'LICENSE.txt': Buffer.from(projectLicense),
   'THIRD_PARTY_NOTICES.txt': Buffer.from(thirdParty),
   'Clippendence-Day.plugin': plugin,
   'clippendence-day.mjs': Buffer.from(serverText)
-});
+};
 await writeFile(bundle.path, serverText);
-await writeFile(new URL('INSTALL.html', out), guide);
 await writeFile(new URL('LICENSE.txt', out), projectLicense);
 await writeFile(new URL('THIRD_PARTY_NOTICES.txt', out), thirdParty);
-await writeFile(new URL('Clippendence-Day-Windows.zip', out), archive);
-console.log('Built the server, plugin, installation guide and Windows ZIP in dist/');
+for (const platform of platforms) {
+  const guide = renderGuide(template, platform, version, icon);
+  const archive = zipSync({ 'INSTALL.html': Buffer.from(guide), ...shared });
+  const filename = platform === 'Windows' ? 'INSTALL.html' : 'INSTALL-' + platform + '.html';
+  await writeFile(new URL(filename, out), guide);
+  await writeFile(new URL('Clippendence-Day-' + platform + '.zip', out), archive);
+}
+console.log('Built the server, plugin, guides and ZIPs for ' + platforms.join(', ') + ' in dist/');

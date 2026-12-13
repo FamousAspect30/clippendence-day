@@ -53,7 +53,7 @@ export async function makeReports(call,log,testCount){
   const change=savings(x.ms,y.ms)+'% less elapsed time';
   const preview=sec(x.phases.preview)+' s to '+sec(y.phases.preview)+' s';
   const controls=[
-    ['Measurement','Free yourself from Microsoft     /     Clippendence Day 0.6.0'],
+    ['Measurement','Free yourself from Microsoft     /     Clippendence Day 0.6.1'],
     ['Final comparison',comparison+'     /     '+change],
     ['Tool traffic',x.calls+' to '+y.calls+' calls     /     '+traffic],
     ['Across 20 cuts',faster+' faster, '+(20-faster)+' slower or tied. Median paired reduction of '+round(typical)+'%.'],

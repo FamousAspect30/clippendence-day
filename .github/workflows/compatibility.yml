@@ -41,8 +41,29 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Install verified ONLYOFFICE Desktop Editors
+        id: office
         run: node .github/scripts/office.mjs
+      - name: Real editors, pairing and direct workbook edits
+        id: live
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" = Linux ]]; then
+            xvfb-run -a node .github/scripts/live.mjs
+          else
+            node .github/scripts/live.mjs
+          fi
       - name: Bundled server and native conversion on Node 24
+        if: ${{ !cancelled() && steps.office.outcome == 'success' }}
         run: npm test
         env:
           CLIPPENDENCE_TEST_SERVER: ${{ github.workspace }}/dist/clippendence-day.mjs
+      - name: Verify PDF export from a fresh profile
+        if: ${{ !cancelled() && steps.office.outcome == 'success' }}
+        run: npm run test:desktop -- --require-converter
+      - name: Upload the tested platform ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: dist/Clippendence-Day-${{ matrix.package }}.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30

@@ -8,7 +8,7 @@ import { openSocket, pair, receive, respond, serverPath, startServer, testEnviro
 test('starts with scoped tools and empty document and device lists', async t => {
   const { client, call, value } = await startServer(t);
   assert.equal(client.getServerVersion().name, 'clippendence-day');
-  assert.equal(client.getServerVersion().version, '0.6.0');
+  assert.equal(client.getServerVersion().version, '0.6.1');
   assert.match(client.getServerVersion().description, /FamousAspect, LLC/);
   assert.equal(client.getServerVersion().websiteUrl, 'https://famousaspect.com/');
   assert.match((await value('get_session_info')).name, /^MCP [A-F0-9]{8}$/);

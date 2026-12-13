@@ -14,7 +14,7 @@ if (args.length && (args.length !== 2 || args[0] !== '--diagram' || !args[1])) {
 }
 
 const mcp = new McpServer({
-  name: 'clippendence-day', version: '0.6.0', title: 'Clippendence Day',
+  name: 'clippendence-day', version: '0.6.1', title: 'Clippendence Day',
   description: 'Create and save local files and edit shared ONLYOFFICE documents directly. Published by FamousAspect, LLC.',
   websiteUrl: 'https://famousaspect.com/'
 });

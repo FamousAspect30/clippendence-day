@@ -24,7 +24,7 @@ function loadScripts(page) {
 const scripts = loadScripts(html);
 
 test('the packaged background plugin opens a single sidebar for each supported editor', () => {
-  assert.equal(config.version, '0.6.0');
+  assert.equal(config.version, '0.6.1');
   assert.equal(config.offered, 'FamousAspect, LLC');
   assert.match(background.description, /FamousAspect, LLC/);
   assert.match(html, /FamousAspect, LLC/);
