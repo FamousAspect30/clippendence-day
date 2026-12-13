@@ -22,6 +22,10 @@ async function doctor(demo) {
   const flags=await runDoctor({...launch(locations().root,current.current),demo});
   display('Server and recovery check passed.\nEditor '+(flags.editorInstalled?'found':'missing')+
     '  ·  Converter '+(flags.converterInstalled?'found':'missing')+'  ·  Fonts '+(flags.fontsLocated?'found':'missing'));
+  display(flags.formsVerified ? 'Fillable PDF check passed.' : 'Fillable PDF support was not reported.');
+  if (flags.encoderInstalled === true) display('Optional FFmpeg executable found. Codecs were not tested.');
+  else if (flags.encoderInstalled === false) display('Optional FFmpeg executable missing. For animation and video exports, set CLIPPENDENCE_FFMPEG to its absolute path.');
+  else display('Media export support was not reported.');
   if (flags.practiceFile) display('Practice file  '+flags.practiceFile+
     '\nOpen Plugins → Background plugins → Clippendence Day. Ask your assistant for a pairing code.\n'+
     'Pair and share the practice workbook, then ask “Change Practice B2 to Ready.”');

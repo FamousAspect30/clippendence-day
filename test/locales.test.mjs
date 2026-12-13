@@ -41,6 +41,20 @@ test('the source catalog covers the sidebar, localized attributes and editor err
   }
 });
 
+test('offline help keeps both prompts, privacy context and export requirements in each language', () => {
+  const examples = source('index.html').match(/<details id="examples">([\s\S]*?)<\/details>/)?.[1];
+  assert.match(examples, /^\s*<summary>.+?<\/summary>/);
+  const prompts = [...examples.matchAll(/<blockquote>([^<]+)<\/blockquote>/g)].map(match => match[1]);
+  const notes = [...examples.matchAll(/<p>([^<]+)<\/p>/g)].map(match => match[1]);
+  assert.equal(prompts.length, 2);
+  for (const catalog of Object.values(catalogs)) {
+    assert.match(catalog[prompts[0]], /PDF/);
+    assert.match(catalog[prompts[1]], /MP4/);
+    assert.match(catalog[notes[1]], /MCP/);
+    for (const name of ['FFmpeg', 'GIF', 'WebP', 'MP4', 'WebM']) assert.ok(catalog[notes[2]].includes(name));
+  }
+});
+
 function fixture(lang = 'en-US', browser = 'fr-FR') {
   const input = {
     nodeType: 1, tagName: 'INPUT', value: 'Private', checked: true,

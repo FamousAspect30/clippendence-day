@@ -142,7 +142,10 @@ test('reject incomplete pairs, mixed builds, mismatched traffic or preview hashe
     review(await fixture(t, (rows) => (rows[0].node = 'PRIVATE')), 1),
     assert.AssertionError,
   );
-  await assert.rejects(review(await fixture(t, (rows) => (rows[0].phases.preview = 5000)), 1), /exceeds total/);
+  await assert.rejects(
+    review(await fixture(t, (rows) => (rows[0].phases.preview = 5000)), 1),
+    /exceeds total/,
+  );
   await assert.rejects(
     review(await fixture(t, (rows) => rows[1].previewHashes[names[0]].pop()), 1),
     assert.AssertionError,
@@ -212,4 +215,38 @@ test('report compares only identical workloads on fixed builds and excludes priv
   runs[3].previewHashes[names[0]].pop();
   await save();
   await assert.rejects(review(log, 178, results), /previewHashes/);
+});
+
+test('the media run needs all five additional matched digests plus verified timing', async (t) => {
+  const extend = (rows) => {
+    for (const r of rows) {
+      r.mediaProof = Object.fromEntries(
+        ['form', 'gif', 'mp4', 'webm', 'webp'].map((kind) => [kind, digest([kind, r.round])]),
+      );
+      r.phases.encode = r.optimized ? 80 : 120;
+    }
+  };
+  const report = await review(await fixture(t, extend), 190);
+  assert.ok(markdown(report).includes('700 preview pairs'));
+  assert.equal(report.media.table.length, 21);
+  assert.deepEqual(report.media.table[1].slice(0, 5), [1, 120, 80, 40, 5]);
+  const book = workbook(report);
+  assert.equal(book.sheets.at(-1).name, 'Media');
+  assert.deepEqual(spreadsheet.schema.parse(book), book);
+  const doc = releaseNotes(report, report.hash);
+  assert.deepEqual(word.schema.parse(doc), doc);
+  assert.match(doc.paragraphs[0].text, /0\.10\.0/);
+  assert.doesNotMatch(markdown(report) + JSON.stringify([doc, book]), /PRIVATE/);
+  for (const mutate of [
+    (r) => delete r.mediaProof.gif,
+    (r) => (r.mediaProof.form = digest('changed')),
+    (r) => (r.mediaProof.webm = 'bad'),
+    (r) => (r.phases.encode = 2000),
+  ]) {
+    const log = await fixture(t, (rows) => {
+      extend(rows);
+      mutate(rows[7]);
+    });
+    await assert.rejects(review(log, 190), assert.AssertionError);
+  }
 });

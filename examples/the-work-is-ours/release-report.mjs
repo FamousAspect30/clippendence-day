@@ -2,7 +2,7 @@
 // profile log and the number of passing tests as the first argument.
 // --markdown prints a public summary without touching any production files.
 // Without it, set CLIPPENDENCE_DELIVERY to a fresh output directory.
-// All eight documents are authored and checked using the MCP client.
+// All campaign and reporting outputs are authored and checked using the MCP client.
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -10,11 +10,13 @@ import { fileURLToPath } from 'node:url';
 import { connect } from '../production.mjs';
 import { improvements, names } from './anthem.mjs';
 import { runPromo } from './anthem-profile.mjs';
+import { extras } from './campaign-media.mjs';
+import { mediaReports, mediaMarkdown, mediaRelease, reviewMedia } from './media-report.mjs';
 import { readPairs } from './anthem-report.mjs';
 
 export const reportNames = ['07 Release report.docx', '08 Performance review.xlsx'];
 const phaseNames = {
-  produce: 'Create six files',
+  produce: 'Author files',
   verify: 'Verify files',
   preview: 'Render previews',
   campaign: 'Whole campaign',
@@ -112,6 +114,7 @@ function compareServers(records, baseline) {
     for (const key of [
       'briefHash',
       'previewHashes',
+      'mediaProof',
       'formatCounts',
       'calls',
       'schedule',
@@ -184,6 +187,7 @@ function comparisonMarkdown(comparison) {
 export async function review(log, passed, comparisonLog) {
   assert.ok(Number.isSafeInteger(passed) && passed > 0, 'Supply the actual number of tests passed.');
   const pairs = await readPairs(log);
+  const media = reviewMedia(pairs);
   const comparison = comparisonLog
     ? compareServers(
         (await readFile(comparisonLog, 'utf8')).trim().split(/\r?\n/).map(JSON.parse),
@@ -247,30 +251,38 @@ export async function review(log, passed, comparisonLog) {
     finalTime: span(before.ms, after.ms) + ' (' + describe(final.saved) + ')',
     preview: span(before.phases.preview, after.phases.preview),
     finalHashes: pairs.at(-1)[1].previewHashes,
+    media,
   };
 }
 
-const coverage =
+const defaultCoverage =
   'Each run created six campaign files, exercised 48 writable formats, checked 32 expected refusals and imported an ODT as DOCX.';
-const integrity = 'All 680 preview pairs matched by SHA-256. Each of the 20 cuts had a distinct deck.';
+const defaultIntegrity = 'All 680 preview pairs matched by SHA-256. Each of the 20 cuts had a distinct deck.';
 const method =
   'We ran each cut twice in fresh profiles on one server build, first with the original workflow and then with all client optimizations through that pass.';
 const caveat =
   'The results measure cumulative changes. Each cut has a different workload. Run order and machine load can affect small differences.';
 const clock =
   'Elapsed time includes MCP connections, creation, saves, conversion, verification, previews and the format sweep. Phase and tool times may overlap.';
-const exclusions =
+const defaultExclusions =
   'Builds, reports, final delivery, desktop launch, cleanup and movie rendering are outside the clock.';
 const quantiles =
   'P50 is the median. P95 is the nearest-rank 95th percentile. Per-call figures include expected refusals and exclude connection setup.';
 const savings =
   'Time saved is the control time minus candidate time, divided by control time. A negative value means the candidate took longer.';
 
+function scope(data) {
+  return (
+    data.media ?? { coverage: defaultCoverage, exclusions: defaultExclusions, integrity: defaultIntegrity }
+  );
+}
+
 export function markdown(data) {
+  const { coverage, exclusions, integrity } = scope(data);
   const { passed, hash, host, trials, counts, median, finalTime, preview, traffic, final } = data;
   const { before, after } = final;
   return [
-    '# Clippendence Day 0.9.0 performance review',
+    '# Clippendence Day ' + (data.media ? '0.10.0' : '0.9.0') + ' performance review',
     '',
     'The Work Is Ours · 20 paired cuts · 40 fresh runs',
     '',
@@ -308,6 +320,7 @@ export function markdown(data) {
     '',
     quantiles,
     '',
+    ...(data.media ? mediaMarkdown(data.media) : []),
     ...comparisonMarkdown(data.comparison),
     '## Measurement and coverage',
     '',
@@ -322,12 +335,14 @@ export function markdown(data) {
     '## Reproducing the measurements',
     '',
     '1. Use a local checkout with Node.js, the locked dependencies and ONLYOFFICE Desktop Editors. Open the editor once to initialize its fonts. Record the operating system, CPU allocation, Node and editor versions when comparing machines.',
-    '2. Build checkpoint `add9c0e` with `npm run build` in a separate checkout. Keep that server bundle available under a different path. Build the refactored checkout and run `npm test`.',
+    data.media
+      ? '2. Set `CLIPPENDENCE_BENCH_MEDIA=1` and point `CLIPPENDENCE_FFMPEG` to an absolute FFmpeg executable with libwebp, GIF, libx264 and libvpx-vp9. Build the pre-refactor 0.10.0 commit and the final commit separately with `npm run build`. Keep both bundles. Run `npm test`.'
+      : '2. Build checkpoint `add9c0e` with `npm run build` in a separate checkout. Keep that server bundle available under a different path. Build the refactored checkout and run `npm test`.',
     '3. Point `CLIPPENDENCE_TEST_SERVER` at the checkpoint bundle and `CLIPPENDENCE_BENCH_LOG` at a new private NDJSON file. Run `node examples/the-work-is-ours/anthem-profile.mjs 1 20`. This measures the 20 cumulative workflow changes against the original workflow.',
     '4. Set `CLIPPENDENCE_COMPARE_LOG` to a separate new private NDJSON file. Run `node examples/the-work-is-ours/compare-builds.mjs OLD_BUNDLE NEW_BUNDLE 4`, substituting both bundle paths. Each build runs the same optimized workload four times. Alternating the order helps limit the influence of warm caches.',
     '5. Run `node examples/the-work-is-ours/release-report.mjs TEST_COUNT --markdown` with the actual passing test count to verify the logs and print the tables. Inspect the two associated `.profiles.ndjson` journals before recycling the temporary profiles. They contain local paths and should remain private.',
     '',
-    'To create a final set of documents, set `CLIPPENDENCE_TEST_SERVER` to the refactored bundle and `CLIPPENDENCE_DELIVERY` to a new, empty folder. Run the last command without `--markdown`. It checks all 34 campaign previews against the last optimized pass, then verifies eight saved files. Run on the same machine and with the same fonts used for profiling.',
+    'To create a final set of documents, set `CLIPPENDENCE_TEST_SERVER` to the refactored bundle and `CLIPPENDENCE_DELIVERY` to a new, empty folder. Run the last command without `--markdown`. It checks all 34 campaign previews against the last optimized pass, then verifies all saved files. Run on the same machine and with the same fonts used for profiling.',
     '',
   ].join('\n');
 }
@@ -395,6 +410,7 @@ function tools(name, trials) {
 }
 
 export function workbook(data) {
+  const { coverage, exclusions, integrity } = scope(data);
   const { passed, hash, host, trials, counts, median, finalTime, preview, traffic, final } = data;
   const highlight = (i) => (i === trials.length ? 'positive' : null);
   const phases = Object.keys(phaseNames);
@@ -408,7 +424,10 @@ export function workbook(data) {
         'Overview',
         [24, 88],
         [
-          ['The Work Is Ours', 'Clippendence Day 0.9.0    /    Paired performance review'],
+          [
+            'The Work Is Ours',
+            'Clippendence Day ' + (data.media ? '0.10.0' : '0.9.0') + '    /    Paired performance review',
+          ],
           ['Pass 20', finalTime + '. Previews went from ' + preview + '.'],
           [
             'Final traffic',
@@ -537,6 +556,7 @@ export function workbook(data) {
       ),
       tools('All tools', trials),
       tools('Final tools', [final]),
+      ...(data.media ? [sheet('Media', [8, 14, 14, 13, 15, 50], data.media.table, 40, highlight)] : []),
       ...(data.comparison
         ? [
             sheet('Server builds', [9, 10, 23, 12, 15, 25], data.comparison.table, 32, (i, row) =>
@@ -549,6 +569,7 @@ export function workbook(data) {
 }
 
 export function releaseNotes(data, deliveryHash) {
+  const { coverage, exclusions, integrity } = scope(data);
   const { passed, hash, counts, median, finalTime, preview, traffic } = data;
   const paragraphs = [];
   const body = (text, style = {}) => paragraphs.push({ text, fontSize: 11.5, spacingAfterPt: 6, ...style });
@@ -559,37 +580,39 @@ export function releaseNotes(data, deliveryHash) {
   const heading = (text) =>
     body(text, { style: 'heading1', fontSize: 15, keepNext: true, spacingBeforePt: 9, spacingAfterPt: 4 });
 
-  title(
-    'Clippendence Day 0.9.0',
-    'FamousAspect, LLC    /    Release report    /    ONLYOFFICE Desktop Editors',
-  );
-  heading('0.7    Control what the agent can change');
-  body(
-    'Share an open file as read-only or restrict writes across the server. Activity history shows the last 30 requests in the sidebar and 100 write attempts on the server without recording document contents.',
-  );
-  body(
-    'Before a managed edit, the server saves a recovery copy. Close the file and restore from history. The server checks the current revision first. For changes in a live editor, use Undo.',
-  );
-  heading('0.8    Set up a working connection');
-  body(
-    'The setup kits for Windows x64, Linux x64 and macOS on Apple silicon include Node.js. Choose which MCP clients to configure, run a health check and try a practice workbook. Setup preserves existing manual registrations and supports rollback.',
-  );
-  body(
-    'Automatic updates are optional. They require a trusted public key in the build and a signed release. Development builds without that key cannot install updates automatically.',
-  );
-  heading('0.9    Work in your own language');
-  body(
-    'The sidebar adds keyboard navigation, connection diagnostics and offline privacy help. It supports English, Spanish, French, German, Portuguese, Japanese and Simplified Chinese. Light and dark icons come in five sizes.',
-  );
-  heading('Engineering changes');
-  body(
-    'We separated pairing from tool registration, sidebar controls from request handling, and installation steps from file operations. The server reads up to four file records at once, stages independent writes together and reuses validated preview data.',
-  );
-  heading('What still requires hands-on review');
-  body(
-    'Check installation, pairing, live edits, Undo and revocation in the target editor and client. Automated checks cannot confirm every client version or establish marketplace approval.',
-  );
-
+  if (data.media) mediaRelease({ title, heading, body });
+  else {
+    title(
+      'Clippendence Day 0.9.0',
+      'FamousAspect, LLC    /    Release report    /    ONLYOFFICE Desktop Editors',
+    );
+    heading('0.7    Control what the agent can change');
+    body(
+      'Share an open file as read-only or restrict writes across the server. Activity history shows the last 30 requests in the sidebar and 100 write attempts on the server without recording document contents.',
+    );
+    body(
+      'Before a managed edit, the server saves a recovery copy. Close the file and restore from history. The server checks the current revision first. For changes in a live editor, use Undo.',
+    );
+    heading('0.8    Set up a working connection');
+    body(
+      'The setup kits for Windows x64, Linux x64 and macOS on Apple silicon include Node.js. Choose which MCP clients to configure, run a health check and try a practice workbook. Setup preserves existing manual registrations and supports rollback.',
+    );
+    body(
+      'Automatic updates are optional. They require a trusted public key in the build and a signed release. Development builds without that key cannot install updates automatically.',
+    );
+    heading('0.9    Work in your own language');
+    body(
+      'The sidebar adds keyboard navigation, connection diagnostics and offline privacy help. It supports English, Spanish, French, German, Portuguese, Japanese and Simplified Chinese. Light and dark icons come in five sizes.',
+    );
+    heading('Engineering changes');
+    body(
+      'We separated pairing from tool registration, sidebar controls from request handling, and installation steps from file operations. The server reads up to four file records at once, stages independent writes together and reuses validated preview data.',
+    );
+    heading('What still requires hands-on review');
+    body(
+      'Check installation, pairing, live edits, Undo and revocation in the target editor and client. Automated checks cannot confirm every client version or establish marketplace approval.',
+    );
+  }
   title('The Work Is Ours', 'Performance review    /    20 creative revisions    /    40 fresh runs');
   heading('Final comparison');
   body('Elapsed time went from ' + finalTime + '. Preview time went from ' + preview + '.', { bold: true });
@@ -615,9 +638,7 @@ export function releaseNotes(data, deliveryHash) {
   if (data.comparison) {
     heading('Server changes measured separately');
     body(data.comparison.method);
-    body(
-      data.comparison.result + ' The listing test ran separately. The small change in total time may be noise.',
-    );
+    body(data.comparison.result + ' The listing test ran separately. Run times vary with machine load.');
   }
   heading('Delivery checks');
   const build = data.comparison
@@ -627,7 +648,9 @@ export function releaseNotes(data, deliveryHash) {
       : 'A different build produced the delivery. The timings apply only to the measured build.';
   body(
     build +
-      ' All 34 final previews matched pass 20. Image matches confirm visual consistency. Review the creative choices before publication.',
+      (data.media
+        ? ' All 35 previews and four media payloads matched pass 20.'
+        : ' All 34 final previews matched pass 20. Image matches confirm visual consistency. Review the creative choices before publication.'),
   );
   body(
     'See the performance workbook for individual changes, phase times, traffic, call latency and the measured server fingerprint.',
@@ -640,15 +663,17 @@ export async function deliverReports(call, data, final) {
   if (data.comparison) assert.equal(final.bundleHash, data.comparison.updated);
   assert.deepEqual(final.previewHashes, data.finalHashes, 'Delivery differs from pass 20.');
   assert.match(final.bundleHash, /^[a-f0-9]{64}$/);
+  assert.deepEqual(final.mediaProof, data.media?.proof, 'Delivery differs from the measured form or media.');
+  const outputs = data.media ? mediaReports : reportNames;
   const reports = [releaseNotes(data, final.bundleHash), workbook(data)];
-  for (const [index, name] of reportNames.entries()) {
+  for (const [index, name] of outputs.entries()) {
     await call('create_file', { name, content: reports[index] });
   }
-  const manifest = [...names, ...reportNames];
+  const manifest = [...names, ...(data.media ? extras : []), ...outputs];
   const inventory = await call('list_files');
   assert.deepEqual(inventory.files.map((f) => f.name).sort(), manifest.toSorted());
   for (const name of manifest) {
-    const index = reportNames.indexOf(name);
+    const index = outputs.indexOf(name);
     const check = await call('verify_file', { name, includeContent: index >= 0, render: index === 0 });
     assert.ok(check.verified && check.bytes > 0, 'Could not verify ' + name);
     if (index >= 0) assert.deepEqual(check.content, reports[index]);
@@ -678,11 +703,17 @@ async function main() {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  const final = await runPromo({ round: 20, optimized: true, workspace, sweep: false });
+  const final = await runPromo({
+    round: 20,
+    optimized: true,
+    workspace,
+    sweep: false,
+    includeMedia: !!data.media,
+  });
   const { call, client } = await connect(undefined, { CLIPPENDENCE_WORKSPACE: workspace });
   try {
     const files = await deliverReports(call, data, final);
-    console.log('Verified all eight files and matched all 34 previews.');
+    console.log('Verified all', files.length, 'files and matched the final campaign.');
     console.log(files.join('\n'));
   } finally {
     await client.close();

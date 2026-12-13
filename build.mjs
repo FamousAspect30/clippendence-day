@@ -46,8 +46,19 @@ const notices = await Promise.all([...packages].sort().map(async directory => {
   // The 3.1.0 tarball omits https://github.com/nodable/val-parsers/blob/main/LICENSE.
   const path = pkg.name === '@nodable/entities' && pkg.version === '3.1.0'
     ? new URL('third-party/nodable-entities.LICENSE', import.meta.url)
-    : new URL('LICENSE', root);
-  const license = await readFile(path, 'utf8');
+    : new URL(({ 'pdf-lib': 'LICENSE.md', '@pdf-lib/standard-fonts': 'LICENSE.md',
+      tslib: 'LICENSE.txt' })[pkg.name] ?? 'LICENSE', root);
+  let license = await readFile(path, 'utf8');
+  if (pkg.name === '@pdf-lib/standard-fonts') {
+    license += '\nOriginal afm code under the MIT license above. Copyright 2015–2018 Christopher Brown.\n';
+  }
+  if (pkg.name === 'pako') {
+    // This dependency distributes the zlib notice with its sources.
+    const source = await readFile(new URL('lib/zlib/deflate.js', root), 'utf8');
+    const header = source.replaceAll('\r\n', '\n').match(/^\/\/ \(C\) 1995-[^]+?(?=\n\n)/m)?.[0];
+    if (!header?.includes('This notice may not be removed')) throw Error('Missing zlib attribution.');
+    license += '\nBundled zlib JavaScript port from pako, repackaged by esbuild.\n' + header + '\n';
+  }
   return heading + '\nhttps://www.npmjs.com/package/' + pkg.name + '/v/' + pkg.version +
     '\n\n' + license.trim().replaceAll('\r\n', '\n');
 }));

@@ -7,6 +7,8 @@ import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path
 import { lstat, writeFile, readdir, mkdir } from 'node:fs/promises';
 import { z } from 'zod';
 import { readDiagramBytes } from '../diagram.mjs';
+import { form, verifyForm } from './form.mjs';
+import { mediaFormats, mediaOptions, createMediaExporter, inspectMedia } from './media.mjs';
 import { word } from './word.mjs';
 import { spreadsheet } from './spreadsheet.mjs';
 import { presentation } from './presentation.mjs';
@@ -19,7 +21,7 @@ import { convert, maxBytes } from './converter.mjs';
 import { digest, manifestLimit, opt, prepareSnapshot, privateWrite, readRegular, readSnapshot,
   recoverInterrupted, snapshots, startSave } from './recovery.mjs';
 
-const writers = { word, cell: spreadsheet, slide: presentation, diagram };
+const writers = { word, cell: spreadsheet, slide: presentation, diagram, form };
 const normalized = ext => extname(ext).slice(1).toLowerCase();
 const filename = z.string().min(3).max(150).refine(name => name.isWellFormed() &&
   name === name.normalize('NFC').trim() && !/^[.\-]|[<>:"/\\|?*\x00-\x1F]/u.test(name) &&
@@ -37,6 +39,7 @@ function checked(model) {
   return model;
 }
 function author(model) {
+  if (model.form) return 'form';
   if (model.paragraphs) return 'word';
   if (model.sheets) return 'cell';
   if (model.slides) return 'slide';
@@ -59,6 +62,10 @@ async function encode(name, model, original) {
   const kind = author(model);
   if (editor !== kind && editor !== 'pdf') throw new Error('This extension requires ' + editor + ' content.');
   checked(model);
+  if (kind === 'form') {
+    if (ext !== 'pdf') throw new Error('Interactive forms require a .pdf destination.');
+    return form.render(model, ext);
+  }
   if (writer === 'converter') return convert(original ?? renderBase(model), editable[kind], ext);
   if (/^(?:fod[stp]|od[gstp]|ot[stp])$/.test(ext)) {
     if (model.slides?.some(s => s.images?.length || s.boxes?.some(b => b.cursor || b.kind || b.stroke || b.strokeWidth || b.fontFamily))) {
@@ -113,6 +120,7 @@ export function fileStore(isShared = () => false) {
   const file = name => join(root, filename.parse(name));
   const record = name => join(index, keyFor(name) + '.json');
   const preview = createPreview({renderBase, nativeBytes});
+  const exportMedia = createMediaExporter(nativeBytes);
   async function setup() {
     await Promise.all([directory(root), directory(dirname(index), true)]);
     await directory(index, true);
@@ -135,7 +143,8 @@ export function fileStore(isShared = () => false) {
   }
   function describe(row) {
     return { name: row.name, path: file(row.name), revision: row.revision, bytes: row.bytes,
-      type: row.model ? author(row.model) : 'import', managed: !!row.model };
+      type: row.media ? 'media' : row.model ? author(row.model) : 'import',
+      managed: !!(row.model || row.media), ...(row.media && {media:row.media}) };
   }
   async function editorEvidence(name) {
     if (isShared(name)) return 'shared';
@@ -163,7 +172,7 @@ export function fileStore(isShared = () => false) {
     }
     return model;
   }
-  async function save(name, model, { expected, operations, importedBytes, original, snapshot } = {}) {
+  async function save(name, model, { expected, operations, importedBytes, original, snapshot, mediaJob } = {}) {
     await setup();
     const target = file(name), manifest = record(name);
     const token = randomUUID();
@@ -187,6 +196,7 @@ export function fileStore(isShared = () => false) {
       };
       const current = await confirm(true);
       if (current) {
+        if (current.media) throw Error('Edit the source slides and export to a new media filename.');
         if (!current.model) throw new Error('Use live editing tools for imported copies.');
         backup = prepareSnapshot(current);
         if (snapshot) {
@@ -197,10 +207,11 @@ export function fileStore(isShared = () => false) {
           model = applyEdits(current.model, operations);
         }
       }
-      const bytes = importedBytes ?? await encode(name, model, original);
+      const output = mediaJob && await exportMedia(mediaJob.source, extOf(name), mediaJob.options);
+      const bytes = output?.bytes ?? importedBytes ?? await encode(name, model, original);
       if (bytes.length > maxBytes) throw new Error('Output exceeds 32 MiB.');
       const hash = digest(bytes);
-      const row = { name, hash, revision: digest(token + hash), bytes: bytes.length, model, history:backup?.keep };
+      const row = { name, hash, revision: digest(token + hash), bytes: bytes.length, model, media:output?.plan, history:backup?.keep };
       const metadata = JSON.stringify(row);
       const writes = [writeFile(temp, bytes, privateWrite), writeFile(meta, metadata, privateWrite)];
       if (backup) writes.push(transaction.archive(backup));
@@ -238,6 +249,10 @@ export function fileStore(isShared = () => false) {
         if (!row.model?.slides) throw new Error('Notes require a slide model.');
         return { ...describe(row), notes: row.model.slides.map(s => s.notes ?? '') };
       }
+      if (view === 'fields') {
+        if (!row.model?.form) throw Error('Expected a managed fillable PDF.');
+        return { ...describe(row), fields: row.model.form.fields };
+      }
       const stored = row.model && /^vs[dst][xm]$/.test(extOf(name)) ? readDiagramBytes(row.raw, name) : undefined;
       if (view === 'drawing') {
         if (!stored) throw new Error('Drawing labels require a managed Visio file.');
@@ -256,12 +271,19 @@ export function fileStore(isShared = () => false) {
     async restore({name,revision,snapshot}) {
       return save(name, null, { expected:revision, snapshot });
     },
-    async export({ name, as, revision, operations }) {
+    async export({ name, as, revision, operations, media }) {
       const row = await access(name);
       if (revision && row.revision !== revision) throw new Error('Stale revision. Re-read the file.');
       if (!row.model) throw new Error('Open imported copies in ONLYOFFICE to export them.');
       const model = row.model;
       const ext = extOf(as);
+      const animated = mediaFormats.includes(ext) && (ext !== 'gif' || model.slides || media);
+      if (animated) {
+        if (!model.slides || model.form) throw Error('Media export requires a managed presentation.');
+        if (operations) throw Error('Edit the source deck before exporting media.');
+        return save(as, null, {mediaJob:{source:row, options:media}});
+      }
+      if (media) throw Error('Media options require a GIF, WebP, MP4 or WebM output.');
       const { editor } = writable(ext);
       // Build edits in memory, before a new copy exists. The source remains untouched.
       const finished = copy => operations ? applyEdits(copy, operations) : copy;
@@ -273,9 +295,13 @@ export function fileStore(isShared = () => false) {
     },
     async verify({ name, render = false, includeContent = false }) {
       const row = await access(name);
+      if (row.media) {
+        if (render) throw Error('Printed pages do not apply to media.');
+        return {...describe(row), ...inspectMedia(row.raw, extOf(name), row.media)};
+      }
       if (!row.model) throw new Error('Verify imported content in the live editor.');
       const ext = extOf(name);
-      const status = { ...describe(row), ...verifyBytes(row.raw, ext) };
+      const status = { ...describe(row), ...(row.model.form ? await verifyForm(row.raw, row.model) : verifyBytes(row.raw, ext)) };
       if (includeContent) status.content = row.model;
       if (render) {
         status.printedPages = ['pdf','pdfa'].includes(ext) ? status.pages :
@@ -286,10 +312,12 @@ export function fileStore(isShared = () => false) {
     async preview(options) {
       const row = await access(options.name);
       if (!row.model) throw new Error('Preview imported copies in ONLYOFFICE.');
-      return preview(row, author(row.model), extOf(row.name), options);
+      return preview(row, author(row.model), extOf(row.name),
+        row.model.form ? {...options, savedPdf:true} : options);
     },
     async open({ name }) {
-      await access(name);
+      const row = await access(name);
+      if (row.media) throw Error('Use a local player for this media export.');
       return launch(file(name));
     },
     // The path is supplied by the person configuring this server. An agent
@@ -341,11 +369,11 @@ export function registerFiles(tool, reply, fail, isShared) {
     guarded(() => ({ ...capabilities(), configuredSource: process.env.CLIPPENDENCE_SOURCE ? basename(process.env.CLIPPENDENCE_SOURCE) : null })));
   tool('list_files', 'List managed files. editorEvidence reports a matching shared label, a lock marker or null when inconclusive.', {}, guarded(files.list));
   tool('create_file', 'Create and immediately save a new local ONLYOFFICE file. Use only a filename. ' +
-    'Content is paragraphs, sheets, slides or pages. Omit for a blank file. Existing files are never overwritten.',
+    'Content is paragraphs, sheets, slides, pages or form (interactive .pdf with text, checkbox, radio and dropdown fields). Omit for a blank file. Existing files are never overwritten.',
     { name, content: data.optional(), operations: z.array(edits).min(1).max(100).optional().describe('Apply initial edits before the first save.') }, guarded(files.create));
   tool('read_file', 'Check saved bytes and read the editable model of a managed file and its current revision. ' +
     'This reads saved content, not unsaved editor changes. Imported copies only return metadata.',
-    { name, view: z.enum(['full', 'drawing', 'notes']).optional().describe('Full saved model, Visio labels only, or speaker notes only.') }, guarded(files.read));
+    { name, view: z.enum(['full', 'drawing', 'notes', 'fields']).optional().describe('Full saved model, Visio labels, PDF fields or speaker notes.') }, guarded(files.read));
   tool('edit_file', 'Apply operations in order to a closed file created here. Use the latest revision and 1-based indices. ' +
     'The batch saves together. Use live tools instead if the file is open.',
     { name, revision, operations: z.array(edits).min(1).max(100) }, guarded(files.edit));
@@ -353,10 +381,10 @@ export function registerFiles(tool, reply, fail, isShared) {
     { name }, guarded(files.history));
   tool('restore_file', 'Restore a previous snapshot of a closed managed file as a new revision. The current version is saved first.',
     { name, revision, snapshot:z.string().regex(/^[a-f0-9]{64}$/).describe('Snapshot ID from list_file_history.') }, guarded(files.restore));
-  tool('export_file', 'Save a separate copy in another supported format. Images show the first page. ' +
+  tool('export_file', 'Save a new copy. A deck to GIF/WebP/MP4/WebM exports all timed slides as silent media using local FFmpeg, up to 32 slides or 5 minutes. Other images use the first page. ' +
     'Transfer editable Visio text, rectangles, ellipses, connectors, outlines and cursors to slides. Optionally finish the copy with operations in the same save.',
-    { name, as: name, revision: revision.optional(), operations: z.array(edits).min(1).max(100).optional() }, guarded(files.export));
-  tool('verify_file', 'Check the actual saved package, output signature, page or sheet counts, slide timings and notes as applicable.',
+    { name, as: name, revision: revision.optional(), media: mediaOptions.optional(), operations: z.array(edits).min(1).max(100).optional() }, guarded(files.export));
+  tool('verify_file', 'Check the actual saved package, output signature, PDF form controls, media duration and dimensions, page or sheet counts, slide timings and notes as applicable.',
     { name, includeContent: z.boolean().optional().describe('Return the verified revision’s editable model with the report.'),
       render: z.boolean().optional().describe('Also count printed pages via the local PDF renderer.') }, guarded(files.verify));
   tool('preview_file', 'Preview the first page of an explicit page-break section, sheet, slide or diagram page (1-based) from its managed model using local ONLYOFFICE.',

@@ -13,7 +13,7 @@ const desktopKeys = [
   'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramFiles', 'ProgramW6432', 'ProgramFiles(x86)',
   'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'DISPLAY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR',
   'DBUS_SESSION_BUS_ADDRESS', 'XAUTHORITY', 'TMPDIR', 'LANG', 'CLIPPENDENCE_EDITOR',
-  'CLIPPENDENCE_X2T', 'CLIPPENDENCE_ALL_FONTS', 'CLIPPENDENCE_HOME', 'CLIPPENDENCE_WORKSPACE',
+  'CLIPPENDENCE_FFMPEG', 'CLIPPENDENCE_X2T', 'CLIPPENDENCE_ALL_FONTS', 'CLIPPENDENCE_HOME', 'CLIPPENDENCE_WORKSPACE',
   'CLIPPENDENCE_DISCOVERY_PORT', 'CLIPPENDENCE_READ_ONLY'
 ];
 
@@ -62,8 +62,25 @@ const initial = 'Waiting';
 const changed = 'Ready';
 const filename = () => 'First edit ' + randomBytes(5).toString('hex') + '.xlsx';
 
+// Verify the shipped form writer and saved checkbox without launching an
+// editor or requiring the optional converter or FFmpeg.
+export async function checkSampleForm(call) {
+  const name = 'Check ' + randomBytes(5).toString('hex') + '.pdf';
+  const checkbox = { type: 'checkbox', name: 'ready', label: 'Ready', value: true };
+  const created = await call('create_file', {
+    name, content: { form: { title: 'Installation check', fields: [checkbox] } }
+  });
+  const check = await call('verify_file', { name, includeContent: true });
+  const field = check.content?.form?.fields?.[0];
+  if (!created.saved || !check.verified || check.revision !== created.revision ||
+      check.format !== 'pdf' || check.pages !== 1 || check.fields !== 1 ||
+      field?.type !== checkbox.type || field.name !== checkbox.name || field.value !== true) {
+    throw new Error('The fillable PDF check failed. Reinstall the server before creating forms.');
+  }
+}
+
 async function exercise(call, workspace) {
-  const { editorInstalled, converterInstalled, fontsLocated } = await call('list_file_formats');
+  const { editorInstalled, converterInstalled, fontsLocated, forms, media } = await call('list_file_formats');
   const { directory, files } = await call('list_files');
   if (directory !== workspace || files.length || ![editorInstalled, converterInstalled, fontsLocated]
     .every(flag => typeof flag === 'boolean')) {
@@ -86,7 +103,11 @@ async function exercise(call, workspace) {
   if (!check.verified || check.revision !== restore.revision || check.content.sheets[0].rows[1][1] !== initial) {
     throw new Error('The recovery check failed. Reinstall the server before editing any documents.');
   }
-  return { editorInstalled, converterInstalled, fontsLocated };
+  // A rollback can leave a pre-0.10 server that reports neither feature.
+  const formsVerified = forms?.interactive === true;
+  if (formsVerified) await checkSampleForm(call);
+  return { editorInstalled, converterInstalled, fontsLocated, formsVerified,
+    encoderInstalled: media?.encoderInstalled ?? null };
 }
 
 export async function openPracticeFile(call) {

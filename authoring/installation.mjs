@@ -69,3 +69,18 @@ export function converterEnvironment(converter, platform = process.platform, env
   if (!posix.isAbsolute(dir) || /[:;$]/.test(dir)) return env;
   return { ...env, LD_LIBRARY_PATH: env.LD_LIBRARY_PATH ? dir + ':' + env.LD_LIBRARY_PATH : dir };
 }
+
+// Never look up a command in a document directory or take a path from an MCP
+// request. An invalid override deliberately disables automatic discovery.
+export function discoverEncoder(platform = process.platform, env = process.env, probe = usable) {
+  const windows = platform === 'win32';
+  const paths = windows ? win32 : posix;
+  const candidates = windows
+    ? [win32.join(env.ProgramFiles || 'C:\\Program Files', 'FFmpeg/bin/ffmpeg.exe'),
+      'C:\\ffmpeg\\bin\\ffmpeg.exe']
+    : ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'];
+  const override = env.CLIPPENDENCE_FFMPEG;
+  return (override ? [override] : candidates).find(file =>
+    paths.isAbsolute(file) && (!windows || (/^[a-z]:[\\/]/i.test(file) && /\.exe$/i.test(file))) &&
+    probe(file, true));
+}

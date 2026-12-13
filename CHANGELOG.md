@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- Create fillable PDFs with text, checkbox, dropdown and radio controls. Edit fields, prefill or clear answers and verify saved widgets.
+- Export timed managed presentations to looping GIF or WebP and silent MP4 or WebM with local FFmpeg. Verify saved frame counts, dimensions, duration and encoded payloads.
+- Find new examples in the localized sidebar. Setup exercises an interactive PDF and checks for an optional encoder.
+
 ## 0.9.0
 
 - Redesigned the desktop sidebar with keyboard navigation, theme support, offline localization in seven languages and connection diagnostics.

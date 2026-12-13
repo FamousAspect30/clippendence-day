@@ -2,7 +2,7 @@
   "name": "Clippendence Day",
   "offered": "FamousAspect, LLC",
   "guid": "asc.{AC02867D-C632-43A8-B256-290E422212B3}",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "variations": [
     {
       "description": "By FamousAspect, LLC. Connect a local MCP assistant to ONLYOFFICE Desktop Editors. Requires the Clippendence Day server. Edit shared files directly, preserving their styles.",

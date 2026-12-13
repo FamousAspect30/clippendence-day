@@ -1,4 +1,4 @@
-# Creating and editing files with Clippendence Day 0.9.0
+# Creating and editing files with Clippendence Day 0.10.0
 
 Use **saved files** to build a new workbook, document, drawing or presentation without opening an editor. Use **live editing** when you want to watch changes in a file you already have open in ONLYOFFICE.
 
@@ -9,6 +9,65 @@ After [connecting your MCP client](README.md), ask your assistant to do the foll
 > Use Clippendence Day to create Shots.xlsx with shot numbers, start times and camera moves for a 30-second ad. Write the narration in Voiceover.docx. Create one page per shot in Boards.vsdx using text and rectangles without outlines. Export it to Spot.pptx. Add the narration as speaker notes and set the duration of each slide. Verify the four files and show me the saved paths. Keep the editor closed.
 
 The server saves each file as it works. No mouse, keyboard or active selection is required. To review a result, ask the assistant to open it in ONLYOFFICE. Opening a file follows your sharing preferences.
+
+## Fillable PDFs
+
+Use `create_file` with `content.form` and a `.pdf` name. The server writes standard AcroForm widgets directly. It needs no external renderer to create, edit or verify the form. Ask for a preview to render the saved PDF with ONLYOFFICE.
+
+```json
+{
+  "name": "Feedback.pdf",
+  "content": {
+    "form": {
+      "title": "Screening feedback",
+      "description": "Watch the cut and mark one choice.",
+      "fields": [
+        {"type": "text", "name": "reviewer", "label": "Name"},
+        {"type": "dropdown", "name": "team", "label": "Team", "options": ["Editorial", "Design"]},
+        {"type": "radio", "name": "vote", "label": "Decision", "options": ["Approve", "Revise"], "required": true},
+        {"type": "checkbox", "name": "checked", "label": "I watched the whole cut.", "value": false},
+        {"type": "text", "name": "notes", "label": "Comments", "multiline": true}
+      ]
+    }
+  }
+}
+```
+
+- `read_file` with `view: "fields"` returns the field definitions, **saved values** and revision. `verify_file` checks the saved widgets against the model. Use `preview_file` with a 1-based page number in `index` or set `all: true` and `summary: true`.
+- To keep a blank template, use `export_file` to a new PDF with operations. To change a closed managed form, use `edit_file` with its current revision. Restore previous versions with `list_file_history` and `restore_file`.
+- Form and field settings are part of the saved model. Changing the file outside MCP makes the old revision unusable. Collect completed responses separately. The server cannot import arbitrary filled PDFs as managed forms or write into a live PDF field through these tools.
+
+| Operation | Parameters |
+| --- | --- |
+| `add_field` | Complete `field`, optional 1-based insertion `index` |
+| `update_field` | Existing `name` and a complete replacement `field` |
+| `delete_field` | Existing `name` |
+| `set_field` | Existing `name` and a string, exact choice, boolean checkbox value or `null` to clear |
+| `update_form` | New `title`, `description` or both |
+
+Use one to 100 fields per form and up to 32 automatically laid out pages. Use unique names of up to 64 ASCII letters, digits, underscores or hyphens starting with a letter. Supply two to ten distinct options for a radio group or two to 40 for a dropdown. The embedded layout uses the standard Helvetica font with Western European text. Unsupported characters and values that do not fit are rejected. The required flag is a PDF viewer hint. It does not prevent saving a blank template.
+
+**Privacy.** Any MCP client using the same profile and workspace can read saved answers. Live field-sharing controls apply only to the open editor. Private recovery copies can retain older answers. See [retention and access](PRIVACY.md).
+
+## Timed media exports
+
+Give `export_file` the name of a managed deck, its current revision and a fresh output name. The deck supplies the artwork and timings. Here is a minimal example without a revision.
+
+```json
+{"name":"Spot.pptx","as":"Screening.mp4","media":{"width":960,"defaultSeconds":3}}
+```
+
+| Output | Encoding | Playback |
+| --- | --- | --- |
+| `.gif` | Per-frame indexed palette | Loops |
+| `.webp` | Lossless WebP | Loops |
+| `.mp4` | H.264 | 10 frames per second |
+| `.webm` | VP9 | 10 frames per second |
+
+- Each slide is a still frame held for `durationSeconds`. Untimed slides use `media.defaultSeconds` (three seconds by default). Durations round to 100 ms. Exports are silent and use hard cuts. Audio tracks, slide builds and transition effects are omitted. The PPTX and PPSX remain editable.
+- The defaults are 1280 × 720, with optional widths from 320 through 1280 in multiples of 32. Use up to 32 slides and five minutes, with up to 32 MiB of slide previews and a 32 MiB output limit.
+- Use `verify_file` for the frame count, resolution, running time, slide holds and encoded payload fingerprint. Open the resulting path in a local player. Edit the deck and choose a fresh name to render a revision. Video and animation files are final exports. `open_file` is for ONLYOFFICE documents.
+- `list_file_formats` exposes `forms` and `media` alongside the document catalog. Previewing and exporting slides require a local ONLYOFFICE converter with initialized fonts. These four exports also require a [local FFmpeg executable](guide/setup.md#optional-media-encoder). The server never takes executable paths, URLs or command options from a tool request.
 
 ## Saved files
 
@@ -109,7 +168,7 @@ The table lists filename extensions. Native output needs no desktop editor. Conv
 | Visio drawings, stencils and templates | vsdx, vsdm, vssm, vssx, vstm, vstx | — | — |
 | Print and images | — | pdf, pdfa, png, jpg, jpeg, gif, bmp | djvu, oxps, xps, ofd |
 
-Use `.pdfa` for archival PDF. Images contain the first page only. To keep arrows, lines and ellipses, export the drawing directly with `{"name":"Boards.vsdx","as":"Boards.pdf"}`. Use PPTX for slide timings and speaker notes. A slide export to TXT includes visible text only. New macro-capable files contain no VBA. CSV and TSV accept one plain sheet without links or layout and reject formula-like text.
+Use `.pdfa` for archival PDF. Still images contain the first page only. A deck exported to GIF uses all slides. To keep arrows, lines and ellipses, export the drawing directly with `{"name":"Boards.vsdx","as":"Boards.pdf"}`. Use PPTX for slide timings and speaker notes. A slide export to TXT includes visible text only. New macro-capable files contain no VBA. CSV and TSV accept one plain sheet without links or layout and reject formula-like text.
 
 ## Live editing
 

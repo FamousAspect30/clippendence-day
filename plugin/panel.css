@@ -58,6 +58,10 @@ details { border-top:1px solid var(--line); }
 details[open] { padding-bottom:8px; }
 summary { padding:11px 1px; cursor:pointer; }
 summary::marker { color:var(--muted); }
+#examples blockquote {
+  margin:8px 0; padding:8px 10px; background:var(--surface); border-left:3px solid #119474;
+  border-radius:0 7px 7px 0; font-size:.94rem; user-select:text;
+}
 #devicePreferences { border:0; }
 #devicePreferences summary { padding:6px 0; color:var(--muted); font-size:.86rem; }
 #events { padding:0; list-style:none; max-height:14rem; overflow:auto; font-size:.88rem; }

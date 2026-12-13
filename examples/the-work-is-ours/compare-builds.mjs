@@ -67,6 +67,7 @@ function signature(result, inventory) {
   return {
     brief: result.briefHash,
     previews: result.previewHashes,
+    mediaProof: result.mediaProof,
     outputs: result.outputs,
     schedule: result.schedule,
     cores: result.cores,

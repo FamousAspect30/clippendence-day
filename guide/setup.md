@@ -31,6 +31,19 @@ From the extracted folder, use `runtime/node.exe setup.mjs` on Windows or `./run
 
 Run setup from an extracted distribution outside the application folder. Use the same OS account each time. Install into a standard native editor profile. Linux uses the Desktop Editors 10 data folder. Snap and Flatpak profiles require separate testing.
 
+## Optional media encoder
+
+For GIF, WebP, MP4 or WebM from slides, install a trusted [FFmpeg build](https://ffmpeg.org/download.html) with GIF, libwebp, libx264 and libvpx-vp9 encoders. The setup archives omit FFmpeg. Creating fillable PDF forms works without it.
+
+Set `CLIPPENDENCE_FFMPEG` in the environment of the MCP server to the absolute path of the executable. Restart your client. A configured path takes priority, even when missing. By default, the server checks fixed locations and ignores the shell search path.
+
+| System | Locations checked |
+| --- | --- |
+| Windows | `%ProgramFiles%\FFmpeg\bin\ffmpeg.exe`, `C:\ffmpeg\bin\ffmpeg.exe` |
+| macOS and Linux | `/opt/homebrew/bin/ffmpeg`, `/usr/local/bin/ffmpeg`, `/usr/bin/ffmpeg` |
+
+The optional encoder status in setup and `list_file_formats.media.encoderInstalled` confirms discovery only. Open ONLYOFFICE once to build the font cache. Ask for a two-slide deck with a one-second title and a two-second closing slide, export each format and run `verify_file`. Each export should last three seconds. See [timing and file limits](../AUTHORING.md#timed-media-exports).
+
 ## Updates and removal
 
 On a release with a publisher public key, opt in through the wizard or `install --auto`. Each UTC day, the first launch of the installed MCP server can start a separate update check. The updater verifies the signature, target, version, length and digest before unpacking. Existing editors and clients keep running their current code. Restart both after updating. Use `install --manual` to disable checks. Unsigned builds require manual installation of a new trusted ZIP.

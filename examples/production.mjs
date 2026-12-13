@@ -14,7 +14,7 @@ const connect = async (home, config = {}, clientName = 'clippendence-production-
   const staged = process.env.CLIPPENDENCE_TEST_SERVER || resolve('server.mjs');
   const client = new Client({name:clientName,version:'1'});
   const env = { ...Object.fromEntries(['LOCALAPPDATA','ProgramFiles','USERPROFILE','TEMP','TMP','SystemRoot',
-    'CLIPPENDENCE_ALL_FONTS','CLIPPENDENCE_X2T','CLIPPENDENCE_EDITOR','XDG_DATA_HOME','TMPDIR',
+    'CLIPPENDENCE_FFMPEG','CLIPPENDENCE_ALL_FONTS','CLIPPENDENCE_X2T','CLIPPENDENCE_EDITOR','XDG_DATA_HOME','TMPDIR',
     'DISPLAY','WAYLAND_DISPLAY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS','XAUTHORITY'].filter(k => process.env[k]).map(k => [k, process.env[k]])),
     ...(home ? {CLIPPENDENCE_HOME:home} : {}), ...config };
   const start = performance.now();

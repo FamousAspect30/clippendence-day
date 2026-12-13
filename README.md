@@ -7,9 +7,15 @@
 
 Published by **FamousAspect, LLC** · [Website](https://famousaspect.com/) · [X](https://x.com/famousaspect) · [LinkedIn](https://www.linkedin.com/in/famousaspect/)
 
-Clippendence Day 0.9.0 connects ONLYOFFICE Desktop Editors to local assistants that support MCP over stdio. Pair once, then choose which files to share. An assistant can read selected cells in a spreadsheet and write a summary straight into a slide, using the text box’s existing formatting.
+Clippendence Day 0.10.0 connects ONLYOFFICE Desktop Editors to local assistants that support MCP over stdio. Pair once, then choose which files to share. An assistant can read selected cells in a spreadsheet and write a summary straight into a slide, using the text box’s existing formatting.
 
 **Sharing an editable file allows direct edits without a per-edit prompt in ONLYOFFICE.** A remembered pairing connects every copy of this server under the same user account, state folder and discovery port, including clients started later. Enable the server only in clients you trust. File sharing defaults to **Manual**.
+
+## Fillable PDFs and timed slide exports
+
+Ask your assistant to create a feedback PDF with a dropdown, a decision, a checkbox and space for comments. Or turn a timed slide deck into a looping GIF, animated WebP, H.264 MP4 or VP9 WebM. The [examples and limits](AUTHORING.md#fillable-pdfs) cover field editing, slide timing and saved-file verification.
+
+PDF forms use standard interactive controls. Clients with access to this managed workspace can read saved answers even with live sharing paused. Media exports are silent slideshows and require a separate [local FFmpeg installation](guide/setup.md#optional-media-encoder) and the ONLYOFFICE converter.
 
 ## Sidebar and help
 

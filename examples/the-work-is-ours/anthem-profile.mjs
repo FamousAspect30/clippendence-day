@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { connect, formats, measurements, pooled, scratch, startProfiling } from '../production.mjs';
+import { createFeedback, createAndInspectMedia } from './campaign-media.mjs';
 import { makePromo, names, cut, improvements } from './anthem.mjs';
 
 export const campaignId = 'the-work-is-ours/60s';
@@ -123,7 +124,7 @@ function profileRecord() {
 // Call one run at a time. The profiler is scoped to this Node process.
 // Passing no home intentionally uses the real MCP profile for final delivery.
 export async function runPromo({ home, round, optimized, sweep = true, workspace,
-  journal, pairId = randomUUID() }) {
+  journal, pairId = randomUUID(), includeMedia = process.env.CLIPPENDENCE_BENCH_MEDIA === '1' }) {
   assert.ok(home || workspace, 'Use a private trial profile or an explicit delivery folder.');
   assert.ok(home || !sweep, 'Use sweep:false for the final managed workspace.');
   process.env.CLIPPENDENCE_TEST_SERVER ??= defaultServer;
@@ -139,7 +140,7 @@ export async function runPromo({ home, round, optimized, sweep = true, workspace
   const briefHash = digest([names, script, improvements[round - 1]]);
   const config = workspace ? { CLIPPENDENCE_WORKSPACE: resolve(workspace) } : {};
   const phases = {};
-  let outputs, review, formatCounts;
+  let outputs, review, formatCounts, mediaProof;
   // Allocate and journal the nested format profile before timing. Failed
   // conversions cannot strand a second, unrecorded top-level workspace.
   const formatHome = sweep ? await mkdtemp(join(home, 'formats-')) : undefined;
@@ -152,6 +153,7 @@ export async function runPromo({ home, round, optimized, sweep = true, workspace
       assert.equal(original.files.length, 0, 'Choose a new empty campaign workspace.');
       if (workspace) assert.equal(original.directory, resolve(workspace));
       outputs = await makePromo(writer.call, round, optimized);
+      if (includeMedia) await createFeedback(writer.call, round, step);
       assert.deepEqual(outputs, names);
       assert.equal(outputs.length, 6, 'Expected exactly six production outputs');
       assert.equal(new Set(outputs).size, 6);
@@ -162,7 +164,13 @@ export async function runPromo({ home, round, optimized, sweep = true, workspace
     }
     phases.produce = fixed(performance.now() - start);
     const reader = await connect(home, config);
-    try { review = await inspect(reader.call, outputs, step, phases, scan); }
+    try {
+      const jobs = [async () => { review = await inspect(reader.call, outputs, step, phases, scan); }];
+      if (includeMedia) jobs.push(async () => {
+        mediaProof = await createAndInspectMedia(reader.call, outputs[3], scan, round, step, phases, manyCores());
+      });
+      await tasks(jobs, step >= 20 && manyCores() ? 2 : 1);
+    }
     finally { await reader.client.close(); }
     phases.campaign = fixed(performance.now() - start);
   }
@@ -183,7 +191,7 @@ export async function runPromo({ home, round, optimized, sweep = true, workspace
   assert.equal(usage.rejected, sweep ? 32 : 0, 'Unexpected MCP rejection');
   return { campaignId, pairId, bundleHash, briefHash,
     label: round + (optimized ? '-after' : '-before'), round, optimized,
-    ms, home, formatHome, outputs, phases, formatCounts, ...usage, ...review,
+    ms, home, formatHome, outputs, phases, formatCounts, mediaProof, ...usage, ...review,
     cores: availableParallelism(), platform: process.platform, arch: process.arch, node: process.version,
     schedule: plan.filter(([at]) => at <= step && (manyCores() || ![15,17,19].includes(at)))
       .map(([, text]) => text) };
@@ -195,6 +203,7 @@ function compare(before, after) {
   assert.equal(before.bundleHash, after.bundleHash, 'The server bundle changed between runs. Rebuild both.');
   assert.equal(before.briefHash, after.briefHash, 'The story changed between runs. Rebuild both.');
   assert.deepEqual(before.outputs, after.outputs);
+  assert.deepEqual(before.mediaProof, after.mediaProof, 'Different PDF or encoded frames.');
   const changed = [];
   for (const name of before.outputs) {
     const earlier = before.previewHashes[name] ?? [];

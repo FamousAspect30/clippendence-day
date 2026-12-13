@@ -1,4 +1,4 @@
-import { discoverOffice } from './installation.mjs';
+import { discoverOffice, discoverEncoder } from './installation.mjs';
 import { join } from 'node:path';
 import { homedir, platform } from 'node:os';
 
@@ -56,10 +56,15 @@ export function capabilities() {
     const item = catalog[editor] ??= { native: [], converter: [], input: [], editableCopy: editable[editor] };
     item[writer].push(ext);
   }
-  return { catalog, editorInstalled: !!desktop, converterInstalled: !!converter,
-    fontsLocated: !!allFonts, models: { word: 'paragraphs', cell: 'sheets', slide: 'slides', diagram: 'pages' },
+  return { catalog,
+    forms: { extension:'pdf', fields:['text','checkbox','dropdown','radio'], interactive:true },
+    media: { source:'slides', exports:['gif','webp','mp4','webm'], encoderInstalled:!!discoverEncoder(),
+      maxSlides:32, maxSeconds:300, width:1280, fps:10, audio:false },
+    editorInstalled: !!desktop, converterInstalled: !!converter,
+    fontsLocated: !!allFonts, models: { form: 'form', word: 'paragraphs', cell: 'sheets', slide: 'slides', diagram: 'pages' },
     guidance: 'native = create/edit directly. converter = create/edit through the local ONLYOFFICE converter. ' +
       'PDF, PDF/A and first-page images take any document model. Use .pdfa for PDF/A. ' +
+      'For fillable PDFs use create_file with content.form. Use export_file on a managed slide deck for silent timed GIF/WebP/MP4/WebM with local FFmpeg. ' +
       'input = use the shared editor or open a configured source. Request an editable copy in the indicated format. ' +
       'Google shortcut files need their original service. Conversion and fonts vary by installation.' };
 }

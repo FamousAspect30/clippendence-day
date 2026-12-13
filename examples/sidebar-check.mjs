@@ -86,6 +86,11 @@ try {
   await page.mouse.move(0,0);
   await check('dark','en',370,true);
   if(samples) await page.screenshot({path:'dist/sidebar-live.png',fullPage:true});
+  const examples = page.locator('#examples summary');
+  await examples.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#examples[open]').waitFor({state:'visible'});
+  if(samples) await page.screenshot({path:'dist/sidebar-examples.png',fullPage:true});
   for(const lang of languages) for(const theme of ['light','dark']) await check(theme,lang,246,lang==='en');
   await page.locator('#disconnect').click();
   assert.deepEqual([...issues],[]);

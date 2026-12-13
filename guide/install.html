@@ -146,6 +146,8 @@ codex mcp get clippendence-day</pre>
         <h2>Create a file through MCP</h2>
         <p>Ask your assistant to call <code>list_file_formats</code>, create a new file with <code>create_file</code> and check it with <code>verify_file</code>. The server saves its files in <code>{{WORKSPACE}}</code> by default. Use <code>open_file</code> to view the result in ONLYOFFICE.</p>
         <p>Clients using the same profile and workspace can access these outputs without pairing. Stopping live sharing does not revoke that access. Keep the local profile private. Use <code>edit_file</code> on closed outputs with the latest revision. Use live tools on shared open files and save them as usual.</p>
+        <p>Saved answers in managed PDF forms are available to clients with access to the same workspace, even with live sharing paused. Earlier responses can remain in recovery copies.</p>
+        <p>Timed GIF, WebP, MP4 and WebM exports use the local ONLYOFFICE converter and a separate FFmpeg installation. Set <code>CLIPPENDENCE_FFMPEG</code> to the absolute executable path in the MCP server environment. Restart the client and check <code>list_file_formats</code>.</p>
         <p>For a live spreadsheet, use <code>insert_columns</code> or <code>set_hyperlink</code> to insert columns or add clickable links. Optional <code>read_range</code> access includes hidden cells. Enable it in that file’s sidebar only when needed.</p>
       </section>
       <section id="test">
