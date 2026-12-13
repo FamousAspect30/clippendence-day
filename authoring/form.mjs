@@ -1,6 +1,10 @@
 import { z } from 'zod';
-import { renderForm } from './form-layout.mjs';
-export { verifyForm } from './form-verify.mjs';
+
+// Keep the PDF engine out of startup for sessions that only edit office files.
+export async function verifyForm(bytes, model) {
+  const verifier = await import('./form-verify.mjs');
+  return verifier.verifyForm(bytes, model);
+}
 
 // Field names are deliberately flat. A dot has hierarchy semantics in AcroForms.
 const name = z
@@ -148,6 +152,7 @@ export const form = {
   empty: () => ({ form: { title: 'Form', fields: [{ type: 'text', name: 'name', label: 'Name' }] } }),
   async render(model, ext = 'pdf') {
     if (ext !== 'pdf') throw Error('Interactive forms require a .pdf output.');
+    const { renderForm } = await import('./form-layout.mjs');
     return renderForm(model.form);
   },
 };

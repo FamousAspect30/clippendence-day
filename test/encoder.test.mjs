@@ -8,8 +8,14 @@ import { verifyMedia } from '../authoring/media-verify.mjs';
 
 // Two one-pixel PNGs. Duplicate dark frames expose encoders that accidentally
 // collapse equal slides or confuse identical indexes in different GIF palettes.
-const dark = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
-const light = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGP4/x8AAwAB//wl3FEAAAAASUVORK5CYII=', 'base64');
+const dark = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+);
+const light = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGP4/x8AAwAB//wl3FEAAAAASUVORK5CYII=',
+  'base64',
+);
 const ffmpeg = discoverEncoder();
 const requireFfmpeg = { skip: !ffmpeg && 'Configure CLIPPENDENCE_FFMPEG for media integration tests.' };
 const job = { ffmpeg, width: 320, frames: [light, dark, dark, light], durationsMs: [500, 1200, 100, 300] };
@@ -38,7 +44,7 @@ test('encoder rejects unbounded jobs, malformed frames and unexpected arguments 
 
 test('encoder reports missing binaries without exposing private paths', async () => {
   const missing = resolve('private path', 'no-encoder.exe');
-  await assert.rejects(encodeMedia({ ...job, ffmpeg: missing, format: 'webm' }), error => {
+  await assert.rejects(encodeMedia({ ...job, ffmpeg: missing, format: 'webm' }), (error) => {
     assert.match(error.message, /FFmpeg.*libvpx-vp9/);
     assert.doesNotMatch(error.message, /private path/);
     return true;
@@ -49,12 +55,34 @@ test('encoder reports missing binaries without exposing private paths', async ()
 // actual codec payload, slide order and individual holds independently of
 // the exported container's summary.
 function decode(input, options = []) {
-  const pixels = execFileSync(ffmpeg, [
-    '-hide_banner', '-loglevel', 'error', '-nostdin', '-xerror', '-protocol_whitelist', 'pipe',
-    '-threads', '1', ...options, '-i', 'pipe:0', '-vf', 'scale=1:1', '-pix_fmt', 'gray',
-    '-vsync', '0', '-f', 'rawvideo', 'pipe:1'
-  ], { input, windowsHide: true, timeout: 10000, maxBuffer: 64 * 1024 });
-  return [...pixels].map(shade => shade > 200 ? 1 : shade < 40 ? 0 : -1);
+  const pixels = execFileSync(
+    ffmpeg,
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-nostdin',
+      '-xerror',
+      '-protocol_whitelist',
+      'pipe',
+      '-threads',
+      '1',
+      ...options,
+      '-i',
+      'pipe:0',
+      '-vf',
+      'scale=1:1',
+      '-pix_fmt',
+      'gray',
+      '-vsync',
+      '0',
+      '-f',
+      'rawvideo',
+      'pipe:1',
+    ],
+    { input, windowsHide: true, timeout: 10000, maxBuffer: 64 * 1024 },
+  );
+  return [...pixels].map((shade) => (shade > 200 ? 1 : shade < 40 ? 0 : -1));
 }
 
 // FFmpeg versions that only decode static WebP can still verify every VP8L

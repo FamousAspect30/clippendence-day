@@ -21,6 +21,8 @@ const outputs = {
 const exported = {
   word: 'epub rtf', cell: 'xls xlsb'
 };
+export const mediaFormats = ['gif', 'webp', 'mp4', 'webm'];
+export const mediaLimits = {maxSlides:32, maxSeconds:300, width:1280, fps:10, audio:false};
 export const prints = ['pdf', 'pdfa', 'png', 'jpg', 'jpeg', 'gif', 'bmp'];
 export const editable = { word: 'docx', cell: 'xlsx', slide: 'pptx', pdf: 'docx', diagram: 'vsdx' };
 const formats = new Map();
@@ -58,12 +60,12 @@ export function capabilities() {
   }
   return { catalog,
     forms: { extension:'pdf', fields:['text','checkbox','dropdown','radio'], interactive:true },
-    media: { source:'slides', exports:['gif','webp','mp4','webm'], encoderInstalled:!!discoverEncoder(),
-      maxSlides:32, maxSeconds:300, width:1280, fps:10, audio:false },
+    media: { source:'slides', exports:mediaFormats, encoderInstalled:!!discoverEncoder(),
+      ...mediaLimits },
     editorInstalled: !!desktop, converterInstalled: !!converter,
     fontsLocated: !!allFonts, models: { form: 'form', word: 'paragraphs', cell: 'sheets', slide: 'slides', diagram: 'pages' },
     guidance: 'native = create/edit directly. converter = create/edit through the local ONLYOFFICE converter. ' +
-      'PDF, PDF/A and first-page images take any document model. Use .pdfa for PDF/A. ' +
+      'Standard documents and decks support PDF, PDF/A and still images. Interactive forms require PDF. Use .pdfa for PDF/A. ' +
       'For fillable PDFs use create_file with content.form. Use export_file on a managed slide deck for silent timed GIF/WebP/MP4/WebM with local FFmpeg. ' +
       'input = use the shared editor or open a configured source. Request an editable copy in the indicated format. ' +
       'Google shortcut files need their original service. Conversion and fonts vary by installation.' };

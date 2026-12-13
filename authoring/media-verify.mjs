@@ -11,7 +11,7 @@ const tag = (data, offset = 0) => data.toString('latin1', offset, offset + 4);
 const uint24 = (data, offset) => data.readUIntLE(offset, 3);
 
 function animation(width, height, durationsMs) {
-  check(durationsMs.every(ms => ms > 0 && ms % 100 === 0));
+  check(durationsMs.every((ms) => ms > 0 && ms % 100 === 0));
   const durationMs = durationsMs.reduce((total, ms) => total + ms, 0);
   return { width, height, durationMs, frames: durationsMs.length, durationsMs };
 }
@@ -20,10 +20,13 @@ function animation(width, height, durationsMs) {
 // control bytes that can also occur in compressed pixels.
 function gif(data, hash) {
   check(data.toString('latin1', 0, 6) === 'GIF89a' && data.at(-1) === 0x3b);
-  const width = data.readUInt16LE(6), height = data.readUInt16LE(8);
-  const palette = flags => (flags & 128) ? 6 << (flags & 7) : 0;
+  const width = data.readUInt16LE(6),
+    height = data.readUInt16LE(8);
+  const palette = (flags) => (flags & 128 ? 6 << (flags & 7) : 0);
   const durations = [];
-  let pos = 13 + palette(data[10]), delay = 0, blocks = 0;
+  let pos = 13 + palette(data[10]),
+    delay = 0,
+    blocks = 0;
   while (pos < data.length - 1) {
     check(++blocks <= 4096);
     const marker = data[pos++];
@@ -36,7 +39,8 @@ function gif(data, hash) {
       }
     } else {
       check(marker === 0x2c && delay > 0);
-      const w = data.readUInt16LE(pos + 4), h = data.readUInt16LE(pos + 6);
+      const w = data.readUInt16LE(pos + 4),
+        h = data.readUInt16LE(pos + 6);
       check(w && h && data.readUInt16LE(pos) + w <= width && data.readUInt16LE(pos + 2) + h <= height);
       pos += 9 + palette(data[pos + 8]);
       const codeSize = data[pos++];
@@ -59,7 +63,7 @@ function* chunks(data, riff = false) {
     check(++count <= 4096 && pos + 8 <= data.length);
     const size = riff ? data.readUInt32LE(pos + 4) : data.readUInt32BE(pos) - 8;
     const end = pos + 8 + size;
-    const next = end + (riff ? (size & 1) : 0);
+    const next = end + (riff ? size & 1 : 0);
     check(size >= 0 && next <= data.length);
     yield [tag(data, pos + (riff ? 0 : 4)), data.subarray(pos + 8, end)];
     pos = next;
@@ -68,11 +72,13 @@ function* chunks(data, riff = false) {
 
 function webp(data, hash) {
   check(tag(data) === 'RIFF' && tag(data, 8) === 'WEBP' && data.readUInt32LE(4) === data.length - 8);
-  let width, height, animated = false;
+  let width,
+    height,
+    animated = false;
   const durations = [];
   for (const [name, part] of chunks(data.subarray(12), true)) {
     if (name === 'VP8X') {
-      check(!width && part.length === 10 && (part[0] & 2));
+      check(!width && part.length === 10 && part[0] & 2);
       width = uint24(part, 4) + 1;
       height = uint24(part, 7) + 1;
     } else if (name === 'ANIM') {
@@ -101,16 +107,19 @@ function video(width, height, durationMs, frames) {
 
 // One H.264 track, constant frame rate, non-fragmented MP4.
 function mp4(data, hash) {
-  const boxes = data => Object.fromEntries(chunks(data));
+  const boxes = (data) => Object.fromEntries(chunks(data));
   const { ftyp, moov, mdat } = boxes(data);
   check(ftyp?.length >= 8 && moov && mdat?.length);
   const { mdhd, hdlr, minf } = boxes(boxes(boxes(moov).trak).mdia);
   check(tag(hdlr, 8) === 'vide' && mdhd[0] === 0);
-  const scale = mdhd.readUInt32BE(12), duration = mdhd.readUInt32BE(16);
+  const scale = mdhd.readUInt32BE(12),
+    duration = mdhd.readUInt32BE(16);
   const { stsd, stsz, stts } = boxes(boxes(minf).stbl);
   check(tag(stsd, 12) === 'avc1' && stsd.readUInt32BE(4) === 1);
-  const width = stsd.readUInt16BE(40), height = stsd.readUInt16BE(42);
-  const fixed = stsz.readUInt32BE(4), frames = stsz.readUInt32BE(8);
+  const width = stsd.readUInt16BE(40),
+    height = stsd.readUInt16BE(42);
+  const fixed = stsz.readUInt32BE(4),
+    frames = stsz.readUInt32BE(8);
   check(frames <= 36000 && stsz.length === 12 + (fixed ? 0 : 4 * frames));
   let payload = fixed * frames;
   if (!fixed) {
@@ -123,7 +132,7 @@ function mp4(data, hash) {
   check(payload === mdat.length && stts.readUInt32BE(4) === 1);
   check(stts.readUInt32BE(8) === frames && stts.readUInt32BE(12) * 10 === scale);
   hash.update(mdat);
-  return video(width, height, duration * 1000 / scale, frames);
+  return video(width, height, (duration * 1000) / scale, frames);
 }
 
 // Matroska uses variable-length integers. Keep the marker bit for element
@@ -145,22 +154,28 @@ function* elements(data) {
   }
 }
 
-const uint = data => data.readUIntBE(0, data.length);
+const uint = (data) => data.readUIntBE(0, data.length);
 
 function webm(data, hash) {
-  const children = data => Object.fromEntries(elements(data));
+  const children = (data) => Object.fromEntries(elements(data));
   const root = children(data);
   const docType = children(root[0x1a45dfa3])[0x4282];
   check(docType.length === 4 && tag(docType) === 'webm');
-  let scale, durationMs, width, height, frames = 0;
+  let scale,
+    durationMs,
+    width,
+    height,
+    frames = 0;
   for (const [id, part] of elements(root[0x18538067])) {
-    if (id === 0x1549a966) { // Segment information
+    if (id === 0x1549a966) {
+      // Segment information
       const info = children(part);
       scale = info[0x2ad7b1] ? uint(info[0x2ad7b1]) / 1e6 : 1;
       const time = info[0x4489];
       check(time.length === 4 || time.length === 8);
       durationMs = scale * (time.length === 4 ? time.readFloatBE() : time.readDoubleBE());
-    } else if (id === 0x1654ae6b) { // Tracks
+    } else if (id === 0x1654ae6b) {
+      // Tracks
       const track = children(children(part)[0xae]);
       check(uint(track[0xd7]) === 1 && uint(track[0x83]) === 1);
       const codec = track[0x86];
@@ -168,7 +183,8 @@ function webm(data, hash) {
       const dimensions = children(track[0xe0]);
       width = uint(dimensions[0xb0]);
       height = uint(dimensions[0xba]);
-    } else if (id === 0x1f43b675) { // Cluster
+    } else if (id === 0x1f43b675) {
+      // Cluster
       let timestamp;
       for (const [key, entry] of elements(part)) {
         if (key === 0xe7) timestamp = uint(entry);

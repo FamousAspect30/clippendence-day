@@ -1,28 +1,11 @@
 import { verifyBytes } from './verify.mjs';
-import { convert, convertPages, isThumbnail } from './converter.mjs';
+import { convert, isThumbnail } from './converter.mjs';
 import { editable } from './formats.mjs';
 import { digest } from './recovery.mjs';
 
 // Build the renderer per file store. The caller always checks the on-disk
 // revision and parses its model before we inspect or reuse any images.
-export function createPreview({ renderBase, nativeBytes }) {
-  // Reuse only images from this server and this exact checked revision.
-  // The caller opts into rendering ahead. Keep one bounded batch in memory.
-  let batch;
-  async function renderedPages(row, type, count) {
-    const key = [row.revision, row.hash, type].join(':');
-    if (batch?.key !== key) {
-      const bytes = type === 'pdf' ? row.raw : nativeBytes(row);
-      batch = { key, images: convertPages(bytes, type, count) };
-    }
-    const current = batch;
-    try {
-      return await current.images;
-    } catch (error) {
-      if (batch === current) batch = undefined;
-      throw error;
-    }
-  }
+export function createPreview({ renderBase, renderedPages }) {
   function pageReport(pages) {
     return { content: [{ type: 'text', text: JSON.stringify({ pages }) }] };
   }

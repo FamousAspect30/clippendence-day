@@ -4,6 +4,7 @@
 
 - Create fillable PDFs with text, checkbox, dropdown and radio controls. Edit fields, prefill or clear answers and verify saved widgets.
 - Export timed managed presentations to looping GIF or WebP and silent MP4 or WebM with local FFmpeg. Verify saved frame counts, dimensions, duration and encoded payloads.
+- Previews and media exports now share rendered slides. The PDF engine loads on first use. See the measurements in the repository.
 - Find new examples in the localized sidebar. Setup exercises an interactive PDF and checks for an optional encoder.
 
 ## 0.9.0

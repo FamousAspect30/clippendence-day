@@ -336,13 +336,13 @@ export function markdown(data) {
     '',
     '1. Use a local checkout with Node.js, the locked dependencies and ONLYOFFICE Desktop Editors. Open the editor once to initialize its fonts. Record the operating system, CPU allocation, Node and editor versions when comparing machines.',
     data.media
-      ? '2. Set `CLIPPENDENCE_BENCH_MEDIA=1` and point `CLIPPENDENCE_FFMPEG` to an absolute FFmpeg executable with libwebp, GIF, libx264 and libvpx-vp9. Build the pre-refactor 0.10.0 commit and the final commit separately with `npm run build`. Keep both bundles. Run `npm test`.'
+      ? '2. Set `CLIPPENDENCE_BENCH_MEDIA=1` and point `CLIPPENDENCE_FFMPEG` to an absolute FFmpeg executable with libwebp, GIF, libx264 and libvpx-vp9. Build the pre-refactor 0.10.0 commit `ac66d60` and the final commit separately with `npm run build`. Keep both bundles. Run `npm test`.'
       : '2. Build checkpoint `add9c0e` with `npm run build` in a separate checkout. Keep that server bundle available under a different path. Build the refactored checkout and run `npm test`.',
     '3. Point `CLIPPENDENCE_TEST_SERVER` at the checkpoint bundle and `CLIPPENDENCE_BENCH_LOG` at a new private NDJSON file. Run `node examples/the-work-is-ours/anthem-profile.mjs 1 20`. This measures the 20 cumulative workflow changes against the original workflow.',
-    '4. Set `CLIPPENDENCE_COMPARE_LOG` to a separate new private NDJSON file. Run `node examples/the-work-is-ours/compare-builds.mjs OLD_BUNDLE NEW_BUNDLE 4`, substituting both bundle paths. Each build runs the same optimized workload four times. Alternating the order helps limit the influence of warm caches.',
+    data.media ? '4. Set `CLIPPENDENCE_COMPARE_LOG` to a separate new private NDJSON file. Run `node examples/the-work-is-ours/compare-builds.mjs OLD_BUNDLE NEW_BUNDLE 6` with both bundle paths. Run order alternates across pairs.' : '4. Set `CLIPPENDENCE_COMPARE_LOG` to a separate new private NDJSON file. Run `node examples/the-work-is-ours/compare-builds.mjs OLD_BUNDLE NEW_BUNDLE 4`, substituting both bundle paths. Each build runs the same optimized workload four times. Alternating the order helps limit the influence of warm caches.',
     '5. Run `node examples/the-work-is-ours/release-report.mjs TEST_COUNT --markdown` with the actual passing test count to verify the logs and print the tables. Inspect the two associated `.profiles.ndjson` journals before recycling the temporary profiles. They contain local paths and should remain private.',
     '',
-    'To create a final set of documents, set `CLIPPENDENCE_TEST_SERVER` to the refactored bundle and `CLIPPENDENCE_DELIVERY` to a new, empty folder. Run the last command without `--markdown`. It checks all 34 campaign previews against the last optimized pass, then verifies all saved files. Run on the same machine and with the same fonts used for profiling.',
+    'To create a final set of documents, set `CLIPPENDENCE_TEST_SERVER` to the refactored bundle and `CLIPPENDENCE_DELIVERY` to a new, empty folder. Run the last command without `--markdown`. It checks the campaign previews and any media fingerprints against the last optimized pass, then verifies all saved files. Run on the same machine and with the same fonts used for profiling.',
     '',
   ].join('\n');
 }

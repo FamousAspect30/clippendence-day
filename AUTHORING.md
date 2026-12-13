@@ -99,7 +99,7 @@ Both `create_file` and `export_file` accept an optional `operations` array. The 
 
 ### Review multiple pages
 
-Request `preview_file` with `{"name":"Spot.pptx","index":1,"prefetch":true}` for the first image and use the same option for later slides. An in-memory batch is limited to one revision, 32 frames and 32 MiB of PNG data. Unsupported slide or diagram batches fall back to individual renders. The server checks saved hashes before reusing any image.
+Request `preview_file` with `{"name":"Spot.pptx","index":1,"prefetch":true}` for the first image and use the same option for later slides. The server caches one batch per family for slides, diagrams and PDFs, with up to 32 frames per batch and a combined 32 MiB limit. Unsupported slide or diagram batches fall back to individual renders. The server checks saved hashes before reusing any image.
 
 For an automated check, set `summary` to `true` to receive dimensions, byte length and a SHA-256 digest instead of transferring image data. Set `all` to `true` with `summary` for every slide or drawing page, up to 32. Use `savedPdf` to inspect the actual saved PDF or PDF/A pages, including page breaks. This mode needs a local converter with multi-page PDF thumbnail support. For example, `{"name":"Review.pdf","savedPdf":true,"index":3}` returns a PNG of the third PDF page. Check the images themselves for layout issues. Dimensions and hashes alone cannot establish visual quality.
 

@@ -8,7 +8,8 @@ import { lstat, writeFile, readdir, mkdir } from 'node:fs/promises';
 import { z } from 'zod';
 import { readDiagramBytes } from '../diagram.mjs';
 import { form, verifyForm } from './form.mjs';
-import { mediaFormats, mediaOptions, createMediaExporter, inspectMedia } from './media.mjs';
+import { createPageRenderer } from './render-pages.mjs';
+import { isMediaExport, mediaOptions, createMediaExporter, inspectMedia } from './media.mjs';
 import { word } from './word.mjs';
 import { spreadsheet } from './spreadsheet.mjs';
 import { presentation } from './presentation.mjs';
@@ -119,8 +120,9 @@ export function fileStore(isShared = () => false) {
   const { root, index } = directories();
   const file = name => join(root, filename.parse(name));
   const record = name => join(index, keyFor(name) + '.json');
-  const preview = createPreview({renderBase, nativeBytes});
-  const exportMedia = createMediaExporter(nativeBytes);
+  const renderedPages = createPageRenderer({nativeBytes, renderBase});
+  const preview = createPreview({renderBase, renderedPages});
+  const exportMedia = createMediaExporter(renderedPages);
   async function setup() {
     await Promise.all([directory(root), directory(dirname(index), true)]);
     await directory(index, true);
@@ -156,6 +158,10 @@ export function fileStore(isShared = () => false) {
     if (await editorEvidence(name)) {
       throw new Error('This file is open. Use live editing tools, or save and close it before editing the saved copy.');
     }
+  }
+  function requireDocument(row) {
+    if (row.media) throw Error('Use a local player for this media export. Edit the source slides and export a new file.');
+    return row;
   }
   function applyEdits(model, operations) {
     if (!model) throw new Error('Use open_file and the live editing tools for imported copies.');
@@ -196,7 +202,7 @@ export function fileStore(isShared = () => false) {
       };
       const current = await confirm(true);
       if (current) {
-        if (current.media) throw Error('Edit the source slides and export to a new media filename.');
+        requireDocument(current);
         if (!current.model) throw new Error('Use live editing tools for imported copies.');
         backup = prepareSnapshot(current);
         if (snapshot) {
@@ -265,6 +271,7 @@ export function fileStore(isShared = () => false) {
     },
     async history({name}) {
       const row = await access(name, false);
+      requireDocument(row);
       if (!row.model) throw new Error('Imported copies have no managed history.');
       return { name, revision:row.revision, snapshots:snapshots(row).map(({snapshot,savedAt,size}) => ({snapshot,savedAt,size})) };
     },
@@ -274,16 +281,16 @@ export function fileStore(isShared = () => false) {
     async export({ name, as, revision, operations, media }) {
       const row = await access(name);
       if (revision && row.revision !== revision) throw new Error('Stale revision. Re-read the file.');
+      requireDocument(row);
       if (!row.model) throw new Error('Open imported copies in ONLYOFFICE to export them.');
       const model = row.model;
       const ext = extOf(as);
-      const animated = mediaFormats.includes(ext) && (ext !== 'gif' || model.slides || media);
-      if (animated) {
-        if (!model.slides || model.form) throw Error('Media export requires a managed presentation.');
+      // A PDF or still image may retain the source deck's model. Do not
+      // treat it as a deck or include unseen slides in a media export.
+      if (isMediaExport(format(extOf(name)).editor, ext, media)) {
         if (operations) throw Error('Edit the source deck before exporting media.');
         return save(as, null, {mediaJob:{source:row, options:media}});
       }
-      if (media) throw Error('Media options require a GIF, WebP, MP4 or WebM output.');
       const { editor } = writable(ext);
       // Build edits in memory, before a new copy exists. The source remains untouched.
       const finished = copy => operations ? applyEdits(copy, operations) : copy;
@@ -311,13 +318,13 @@ export function fileStore(isShared = () => false) {
     },
     async preview(options) {
       const row = await access(options.name);
+      requireDocument(row);
       if (!row.model) throw new Error('Preview imported copies in ONLYOFFICE.');
       return preview(row, author(row.model), extOf(row.name),
         row.model.form ? {...options, savedPdf:true} : options);
     },
     async open({ name }) {
-      const row = await access(name);
-      if (row.media) throw Error('Use a local player for this media export.');
+      requireDocument(await access(name));
       return launch(file(name));
     },
     // The path is supplied by the person configuring this server. An agent
@@ -372,7 +379,7 @@ export function registerFiles(tool, reply, fail, isShared) {
     'Content is paragraphs, sheets, slides, pages or form (interactive .pdf with text, checkbox, radio and dropdown fields). Omit for a blank file. Existing files are never overwritten.',
     { name, content: data.optional(), operations: z.array(edits).min(1).max(100).optional().describe('Apply initial edits before the first save.') }, guarded(files.create));
   tool('read_file', 'Check saved bytes and read the editable model of a managed file and its current revision. ' +
-    'This reads saved content, not unsaved editor changes. Imported copies only return metadata.',
+    'Returns saved values, including managed form answers even when live sharing is off. Imports and media return metadata.',
     { name, view: z.enum(['full', 'drawing', 'notes', 'fields']).optional().describe('Full saved model, Visio labels, PDF fields or speaker notes.') }, guarded(files.read));
   tool('edit_file', 'Apply operations in order to a closed file created here. Use the latest revision and 1-based indices. ' +
     'The batch saves together. Use live tools instead if the file is open.',
@@ -387,10 +394,10 @@ export function registerFiles(tool, reply, fail, isShared) {
   tool('verify_file', 'Check the actual saved package, output signature, PDF form controls, media duration and dimensions, page or sheet counts, slide timings and notes as applicable.',
     { name, includeContent: z.boolean().optional().describe('Return the verified revision’s editable model with the report.'),
       render: z.boolean().optional().describe('Also count printed pages via the local PDF renderer.') }, guarded(files.verify));
-  tool('preview_file', 'Preview the first page of an explicit page-break section, sheet, slide or diagram page (1-based) from its managed model using local ONLYOFFICE.',
+  tool('preview_file', 'Preview a form page or the first page of an explicit page-break section, sheet, slide or diagram page (1-based) from its managed model using local ONLYOFFICE.',
     { name, index: z.int().min(1).max(100).optional(),
       savedPdf: z.boolean().optional().describe('Render the actual saved PDF or PDF/A, up to 32 pages.'),
-      all: z.boolean().optional().describe('With summary, report up to 32 slides or diagram pages in one request.'),
+      all: z.boolean().optional().describe('With summary, report up to 32 slides, drawing pages, form pages or saved PDF pages in one request.'),
       summary: z.boolean().optional().describe('Return validated PNG dimensions, size and SHA-256 instead of image data.'),
       prefetch: z.boolean().optional().describe('Batch adjacent slide or diagram previews for this revision.') }, guarded(files.preview, true));
   tool('open_file', 'Launch a saved output visibly in ONLYOFFICE only when requested. File sharing remains under user control.',

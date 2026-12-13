@@ -16,10 +16,12 @@ Build with Node 22 or later and `npm ci --ignore-scripts`. Run `npm run build`, 
 | Connection lifecycle, pairing and editor requests | `live/bridge.mjs`, `live/tools.mjs`, `trust.mjs` |
 | Saved files and transaction recovery | `authoring/files.mjs`, `authoring/recovery.mjs` |
 | Thumbnails, native conversion and package verification | `authoring/preview.mjs`, `authoring/converter.mjs`, `authoring/verify.mjs` |
+| Fillable PDF layout and widget checks | `authoring/form.mjs`, `authoring/form-layout.mjs`, `authoring/form-verify.mjs` |
+| Shared slide rendering, media encoding and verification | `authoring/render-pages.mjs`, `authoring/media.mjs`, `authoring/encoder.mjs`, `authoring/media-verify.mjs` |
 | Desktop sidebar, discovery and native edit commands | `plugin/panel.js`, `plugin/link.js`, `plugin/editor.js` |
 | Desktop setup, registration and updates | `setup/install.mjs`, `setup/clients.mjs`, `setup/update.mjs` |
 
-Keep revision and permission checks in the request path. Finish all in-flight writes before releasing a file lock or deleting temporary files. Use the [0.9 benchmark](guide/performance-0.9.md) to distinguish workflow changes from server changes.
+Keep revision and permission checks in the request path. Finish all in-flight writes before releasing a file lock or deleting temporary files. Use [the 0.10 benchmark](guide/performance-0.10.md) or the [previous baseline](guide/performance-0.9.md) to distinguish workflow changes from server changes.
 
 ## Review
 
