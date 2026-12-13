@@ -17,6 +17,12 @@ The editor profile holds sharing preferences, hashed filename exclusions and a n
 - macOS and Linux use `~/.clippendence-day`.
 - An explicit `CLIPPENDENCE_HOME` replaces that directory. The usual output folder is `Documents/Clippendence Day`. A custom home defaults to its own `files` folder. An explicit `CLIPPENDENCE_WORKSPACE` takes precedence.
 
+## Installation and updates
+
+Setup inspects known client profiles locally. Changes create private copies beside existing configuration files with a .clippendence-day.<id>.bak suffix. These can contain credentials. Review and remove obsolete backups after verification. Setup records client IDs, profile paths and versions in the user application directory. No document data is included in update checks. When you enable automatic updates or manually check a signed build, GitHub and its download services receive normal network metadata, including your IP address and the requested platform archive. Without an embedded release key, updates require a manual download.
+
+Per-file read-only access lasts for that open editor instance. Reopening with automatic sharing can grant edit access again. A restriction on one server does not limit any other server.
+
 ## Revoke access and remove data
 
 Pause all sharing, then use **Forget this computer** with a client running. If offline, finish with `forget_device` in a connected client. Remove the MCP configuration from each client and close them. Clear the editor's plugin data to remove remaining preferences. Save any wanted outputs before removing private state, especially with a custom home. Deleting the visible file alone leaves recovery data behind. Clearing managed state removes the editable model and recovery history for those files. Keep copies of important originals independently. Review any chat history or synced copies separately.

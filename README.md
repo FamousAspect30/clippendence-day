@@ -7,13 +7,17 @@
 
 Published by **FamousAspect, LLC** · [Website](https://famousaspect.com/) · [X](https://x.com/famousaspect) · [LinkedIn](https://www.linkedin.com/in/famousaspect/)
 
-Clippendence Day 0.7.0 connects ONLYOFFICE Desktop Editors to local assistants that support MCP over stdio. Pair once, then choose which files to share. An assistant can read selected cells in a spreadsheet and write a summary straight into a slide, using the text box’s existing formatting.
+Clippendence Day 0.8.0 connects ONLYOFFICE Desktop Editors to local assistants that support MCP over stdio. Pair once, then choose which files to share. An assistant can read selected cells in a spreadsheet and write a summary straight into a slide, using the text box’s existing formatting.
 
 **Sharing an editable file allows direct edits without a per-edit prompt in ONLYOFFICE.** A remembered pairing connects every copy of this server under the same user account, state folder and discovery port, including clients started later. Enable the server only in clients you trust. File sharing defaults to **Manual**.
 
 ## Privacy and recovery
 
 Use **Limit this open file to reading** for a live editor, or set `CLIPPENDENCE_READ_ONLY=1` for a client that should only inspect files. See **Recent activity** in the sidebar or call `get_activity` for this server. Use ONLYOFFICE Undo for live changes. For closed managed files use `list_file_history` and `restore_file` with the current revision and a selected snapshot. [Privacy and retention](PRIVACY.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md)
+
+## Setup with an included runtime
+
+Use the **Clippendence-Day-Setup** ZIP for your platform. Extract the archive and launch Setup. The wizard can install both components, configure selected clients, verify an edit and restore, and open a practice workbook. See [installation, diagnostics and rollback](guide/setup.md). The smaller packages below are for manual setup.
 
 ## Desktop packages
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstat, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { link, lstat, open, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 import { maxBytes } from './converter.mjs';
@@ -69,6 +69,16 @@ function paths(target, manifest, token) {
   return { temp, meta:join(dirname(manifest),token + '.tmp'), rollback:temp + '.old' };
 }
 
+// On a failed manifest commit, roll back only the exact file we published.
+// Another program can replace the pathname or modify the same inode in place.
+async function checkRollback(target, staged, expectedHash, links) {
+  const current = await lstat(target, { bigint: true });
+  if (!current.isFile() || current.dev !== staged.dev || current.ino !== staged.ino ||
+      current.nlink !== links || current.size > maxBytes || digest(await readFile(target)) !== expectedHash) {
+    throw new Error('The destination changed during the save.');
+  }
+}
+
 // A dead writer may have installed the bytes but not their manifest. Reconcile
 // only a provable swap. Never overwrite or delete the user's destination here.
 export async function recoverInterrupted(target, manifest, name) {
@@ -125,7 +135,7 @@ export async function startSave(target, manifest, name, token, previous) {
   catch (error) { await discard(lock); throw error; }
   finally { await handle.close(); }
   const {temp, meta, rollback} = paths(target, manifest, token);
-  let archive;
+  let archive, interrupted = false;
   return {
     temp, meta, rollback,
     async archive(snapshot) {
@@ -135,7 +145,32 @@ export async function startSave(target, manifest, name, token, previous) {
       try { await handle.writeFile(snapshot.payload); }
       finally { await handle.close(); }
     },
+    async publish(expectedHash, move = rename) {
+      // A new file keeps its staging link until the manifest commits. An edit
+      // consumes the staged file, so remember its identity before replacing.
+      const staged = previous && await lstat(temp, { bigint: true });
+      if (previous) {
+        await link(target, rollback);
+        await move(temp, target);
+      } else {
+        await link(temp, target);
+      }
+      try { await move(meta, manifest); }
+      catch (commitError) {
+        try {
+          await checkRollback(target, staged || await lstat(temp, { bigint: true }), expectedHash, previous ? 1n : 2n);
+          if (previous) await move(rollback, target);
+          else await unlink(target);
+        } catch (rollbackError) {
+          interrupted = true;
+          throw new AggregateError([commitError, rollbackError],
+            'Save and rollback failed. Recovery files retained. Restart the server and inspect the document before retrying.');
+        }
+        throw commitError;
+      }
+    },
     async finish(committed, evict) {
+      if (interrupted) return; // The next server needs the full journal, including the old bytes.
       const obsolete = committed ? evict.map(s => snapshotPath(manifest,s.snapshot)) : archive ? [archive] : [];
       try { await Promise.all([temp, meta, rollback, ...obsolete].map(discard)); }
       finally { await discard(lock); }

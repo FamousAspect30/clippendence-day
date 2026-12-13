@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Added desktop installers with an included runtime, guided setup, per-client registration, rollback and opt-in signed updates.
+- Added an isolated health check and a practice workbook. Setup protects existing manual registrations and preserves user backups.
+- Hardened recovery after interrupted writes.
+
 ## 0.7.0
 
 - Added automatic managed-file snapshots, history and revision-checked restore.

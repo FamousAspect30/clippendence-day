@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { link, lstat, mkdir, readFile, readdir, rename, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { digest, prepareSnapshot, startSave } from '../authoring/recovery.mjs';
+import { digest, prepareSnapshot, recoverInterrupted, startSave } from '../authoring/recovery.mjs';
 import { startServer, testProfile } from './support.mjs';
 
 const name = 'History.docx';
@@ -19,6 +19,93 @@ async function denied(c, args, reason) {
   assert.match(result.content[0].text, reason);
 }
 const records = home => join(home, 'authored', digest(join(home, 'files')));
+
+// Fault injection at the two rename boundaries avoids depending on OS-specific
+// lock semantics. Every other step, including recovery, uses real temporary files.
+async function pendingSave(editing) {
+  const { home } = await testProfile();
+  const file = 'Draft.txt';
+  const target = join(home, file);
+  const manifest = join(home, 'record.json');
+  const token = randomUUID();
+  const old = Buffer.from('Earlier version');
+  const previous = editing ? digest('old revision') : undefined;
+  const initial = { name: file, hash: digest(old), bytes: old.length, revision: previous,
+    model: { paragraphs: [old.toString()] } };
+  if (editing) {
+    await writeFile(target, old);
+    await writeFile(manifest, JSON.stringify(initial));
+  }
+  const tx = await startSave(target, manifest, file, token, previous);
+  const backup = editing ? prepareSnapshot({ ...initial, raw: old }) : undefined;
+  if (backup) await tx.archive(backup);
+  const bytes = Buffer.from('New version');
+  const hash = digest(bytes);
+  const next = { name: file, hash, revision: digest(token + hash), bytes: bytes.length,
+    model: { paragraphs: [bytes.toString()] }, history: backup?.keep };
+  await writeFile(tx.temp, bytes);
+  await writeFile(tx.meta, JSON.stringify(next));
+  const publish = async move => {
+    try { await tx.publish(hash, move); }
+    finally { await tx.finish(false, []); }
+  };
+  const restart = async () => {
+    const { pid, status } = spawnSync(process.execPath, ['--version'], { windowsHide: true });
+    assert.equal(status, 0);
+    const lock = manifest + '.lock';
+    assert.equal(JSON.parse(await readFile(lock)).token, token);
+    await writeFile(lock, JSON.stringify({ pid, token, previous }));
+    await recoverInterrupted(target, manifest, file);
+  };
+  return { home, target, manifest, tx, bytes, old, next, publish, restart };
+}
+
+test('a manifest failure rolls back only its own publication and cleans the completed transaction', async () => {
+  for (const editing of [false, true]) {
+    const { home, target, manifest, old, publish } = await pendingSave(editing);
+    await assert.rejects(publish(async (from, to) => {
+      if (to === manifest) throw new Error('Manifest failed');
+      await rename(from, to);
+    }), /Manifest failed/);
+    if (editing) assert.deepEqual(await readFile(target), old);
+    assert.deepEqual((await readdir(home)).sort(), editing ? ['Draft.txt', 'record.json'] : []);
+  }
+});
+
+test('a failed edit and failed rollback retain the old bytes and a recoverable journal', async () => {
+  const { home, target, tx, bytes, old, manifest, next, publish, restart } = await pendingSave(true);
+  await assert.rejects(publish(async (from, to) => {
+    if (from === tx.temp) return rename(from, to);
+    throw new Error('Storage unavailable');
+  }), /Recovery files retained/);
+  assert.deepEqual(await readFile(target), bytes);
+  assert.deepEqual(await readFile(tx.rollback), old);
+  assert.deepEqual(JSON.parse(await readFile(tx.meta)), next);
+  await restart();
+  assert.deepEqual(JSON.parse(await readFile(manifest)), next);
+  assert.equal((await readdir(home)).filter(f => f.endsWith('.snapshot')).length, 1);
+  assert.deepEqual((await readdir(home)).filter(f => !f.endsWith('.snapshot')).sort(), ['Draft.txt', 'record.json']);
+});
+
+test('rollback protects an external replacement even with identical bytes, or an in-place change', async () => {
+  for (const editing of [false, true]) {
+    for (const replace of [false, true]) {
+      const { home, target, tx, old, bytes, manifest, publish } = await pendingSave(editing);
+      const userBytes = replace ? bytes : Buffer.from('Saved elsewhere');
+      await assert.rejects(publish(async (from, to) => {
+        if (to !== manifest) return rename(from, to);
+        if (replace) {
+          const separate = join(home, 'separate.txt');
+          await writeFile(separate, userBytes);
+          await rename(separate, target);
+        } else await writeFile(target, userBytes);
+        throw new Error('Manifest failed during external save');
+      }), /Recovery files retained/);
+      assert.deepEqual(await readFile(target), userBytes);
+      if (editing) assert.deepEqual(await readFile(tx.rollback), old);
+    }
+  }
+});
 
 test('the profile refuses to follow a linked authoring index into another directory', async t => {
   const profile = await testProfile();

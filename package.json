@@ -1,6 +1,6 @@
 {
   "name": "clippendence-day",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "author": "FamousAspect, LLC (https://famousaspect.com/)",
   "homepage": "https://famousaspect.com/",
   "license": "MIT",
@@ -15,7 +15,9 @@
     "profile": "node examples/profile.mjs",
     "test:desktop": "node examples/desktop-check.mjs",
     "test:production": "node examples/run.mjs",
-    "test": "node --test --test-timeout=120000 \"test/*.test.mjs\""
+    "test": "node --test --test-timeout=120000 \"test/*.test.mjs\"",
+    "package:setup": "node setup/package.mjs",
+    "test:setup": "node --test test/clients.test.mjs test/updates.test.mjs test/setup.test.mjs test/doctor.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -26,6 +28,8 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "fake-indexeddb": "6.2.4"
+    "fake-indexeddb": "6.2.4",
+    "smol-toml": "1.9.1",
+    "jsonc-parser": "3.3.1"
   }
 }

@@ -60,6 +60,17 @@ jobs:
       - name: Verify PDF export from a fresh profile
         if: ${{ !cancelled() && steps.office.outcome == 'success' }}
         run: npm run test:desktop -- --require-converter
+      - name: Package setup with the native Node runtime
+        run: npm run package:setup
+      - name: Exercise installation and rollback with an isolated home and empty PATH
+        run: node examples/setup-check.mjs
+      - name: Upload the tested setup ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: dist/Clippendence-Day-Setup-${{ matrix.package }}.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload the tested platform ZIP
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

@@ -1,4 +1,4 @@
-# Creating and editing files with Clippendence Day 0.7.0
+# Creating and editing files with Clippendence Day 0.8.0
 
 Use **saved files** to build a new workbook, document, drawing or presentation without opening an editor. Use **live editing** when you want to watch changes in a file you already have open in ONLYOFFICE.
 

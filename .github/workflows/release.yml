@@ -1,0 +1,49 @@
+name: Draft desktop release
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the selected version and distribution key
+        env:
+          PUBLIC_KEY: ${{ vars.CLIPPENDENCE_RELEASE_PUBLIC_KEY }}
+        run: |
+          test -n "$PUBLIC_KEY"
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+      - name: Bundle all three official runtimes
+        env:
+          CLIPPENDENCE_RELEASE_PUBLIC_KEY: ${{ vars.CLIPPENDENCE_RELEASE_PUBLIC_KEY }}
+        run: node setup/package.mjs --all
+      - name: Validate the keyed setup package in a disposable Linux profile
+        run: node examples/setup-check.mjs
+      - name: Sign the platform update feeds
+        env:
+          CLIPPENDENCE_RELEASE_PUBLIC_KEY: ${{ vars.CLIPPENDENCE_RELEASE_PUBLIC_KEY }}
+          CLIPPENDENCE_RELEASE_PRIVATE_KEY: ${{ secrets.CLIPPENDENCE_RELEASE_PRIVATE_KEY }}
+        run: node setup/update-sign.mjs
+      - name: Create a draft for maintainer review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes \
+            dist/Clippendence-Day*.zip dist/Clippendence-Day-Setup-*.zip.sha256 \
+            dist/Clippendence-Day-Setup-*.json dist/Clippendence-Day.plugin

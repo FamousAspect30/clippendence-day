@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
-import { lstat, writeFile, readdir, mkdir, rename, unlink, link } from 'node:fs/promises';
+import { lstat, writeFile, readdir, mkdir } from 'node:fs/promises';
 import { z } from 'zod';
 import { readDiagramBytes } from '../diagram.mjs';
 import { word } from './word.mjs';
@@ -192,7 +192,7 @@ export function fileStore(isShared = () => false) {
     const target = file(name), manifest = record(name);
     const token = randomUUID();
     const transaction = await startSave(target, manifest, name, token, expected);
-    const {temp, meta, rollback} = transaction;
+    const {temp, meta} = transaction;
     let committed = false, backup;
     try {
       const confirm = async (final = false) => {
@@ -221,18 +221,7 @@ export function fileStore(isShared = () => false) {
       await writeFile(temp, bytes, privateWrite);
       await writeFile(meta, JSON.stringify(row), privateWrite);
       await confirm(true);
-      // No-clobber for new files. For an edit keep a rollback link until
-      // both the data and the private authoring record have committed.
-      if (expected) {
-        await link(target, rollback);
-        await rename(temp, target);
-        try { await rename(meta, manifest); }
-        catch (e) { await rename(rollback, target); throw e; }
-      } else {
-        await link(temp, target);
-        try { await rename(meta, manifest); }
-        catch (e) { await unlink(target); throw e; }
-      }
+      await transaction.publish(hash);
       committed = true;
       return { saved: true, ...describe(row) };
     } finally {
