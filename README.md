@@ -219,6 +219,8 @@ After building, run `npm run profile` to measure one complete production run. Th
 
 ### Paired creative benchmark
 
+[The Work Is Ours](examples/the-work-is-ours/) includes a one-minute film, the eight production documents created through MCP, and the scripts for replaying 20 paired trials. Start with the [storyboard PDF](examples/the-work-is-ours/final/06%20Screening%20copy.pdf) or [download the film](examples/the-work-is-ours/final/The%20Work%20Is%20Ours.mp4).
+
 After building, run `node examples/invasion-profile.mjs 1 20` to exercise 20 evolving cuts of a 48-second spot. A fixed control and a progressively optimized driver build each cut in separate new profiles. Each pair must agree on all 34 rendered images and the saved timings. The log in `dist/invasion-log.ndjson` contains local paths and measurements. Recycle the printed trial profiles after reviewing them. See the [production test](test/production-plan.md) for coverage.
 
 ## License and attribution
