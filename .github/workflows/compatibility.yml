@@ -1,0 +1,48 @@
+name: Desktop compatibility
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  platform:
+    name: ${{ matrix.package }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, package: Linux }
+          - { os: macos-15, package: macOS }
+          - { os: windows-2025, package: Windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - name: Source and packaged plugin on Node 22
+        run: npm test
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install verified ONLYOFFICE Desktop Editors
+        run: node .github/scripts/office.mjs
+      - name: Bundled server and native conversion on Node 24
+        run: npm test
+        env:
+          CLIPPENDENCE_TEST_SERVER: ${{ github.workspace }}/dist/clippendence-day.mjs

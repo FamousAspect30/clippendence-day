@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { unzipSync } from 'fflate';
 import { officePaths } from './formats.mjs';
+import { converterEnvironment } from './installation.mjs';
 import { header, xml } from './opc.mjs';
 
 // ONLYOFFICE/core Common/OfficeFileFormats.h. The desktop build uses PDF
@@ -113,7 +114,7 @@ async function convertInternal(bytes, from, to, pageCount = 0) {
     await writeFile(input, bytes, { flag: 'wx', mode: 0o600 });
     await writeFile(config, job, { flag: 'wx', mode: 0o600 });
     try {
-      await run(converter, [config], { cwd: dirname(converter), windowsHide: true,
+      await run(converter, [config], { cwd: dirname(converter), windowsHide: true, env: converterEnvironment(converter),
         timeout: 45000, maxBuffer: 256 * 1024 });
     } catch (e) {
       if (pageCount && !e.killed && Number.isInteger(e.code)) return null;

@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { join, dirname, isAbsolute } from 'node:path';
+import { discoverOffice } from './installation.mjs';
+import { join } from 'node:path';
 import { homedir, platform } from 'node:os';
 
 // ONLYOFFICE document families and conversion directions:
@@ -45,28 +45,8 @@ export function statePath() {
     : join(homedir(), '.clippendence-day'));
 }
 
-// Only environment configuration from the host, never MCP parameters, can
-// select the executable. Do not use the shell or a file association.
-function installed(envName, candidates) {
-  const choices = process.env[envName] ? [process.env[envName]] : candidates;
-  return choices.find(p => p && isAbsolute(p) && existsSync(p));
-}
 export function officePaths() {
-  const windows = platform() === 'win32';
-  const roots = windows ? [join(process.env.ProgramFiles || 'C:\\Program Files', 'ONLYOFFICE', 'DesktopEditors'),
-    ...(process.env.LOCALAPPDATA ? [join(process.env.LOCALAPPDATA, 'ONLYOFFICE', 'DesktopEditors')] : [])]
-    : ['/opt/onlyoffice/desktopeditors', '/Applications/ONLYOFFICE.app/Contents/Resources'];
-  const desktop = installed('CLIPPENDENCE_EDITOR', [...roots.map(root => join(root,
-    windows ? 'DesktopEditors.exe' : 'DesktopEditors')), '/Applications/ONLYOFFICE.app/Contents/MacOS/ONLYOFFICE']);
-  const converter = installed('CLIPPENDENCE_X2T', roots.map(root =>
-    join(root, 'converter', windows ? 'x2t.exe' : 'x2t')));
-  const allFonts = installed('CLIPPENDENCE_ALL_FONTS', [
-    ...(process.env.LOCALAPPDATA ? [join(process.env.LOCALAPPDATA, 'ONLYOFFICE/DesktopEditors/data/fonts/AllFonts.js')] : []),
-    join(homedir(), 'AppData/Local/ONLYOFFICE/DesktopEditors/data/fonts/AllFonts.js'),
-    join(homedir(), '.local/share/onlyoffice/desktopeditors/data/fonts/AllFonts.js'),
-    ...(converter ? [join(dirname(converter), '../editors/sdkjs/common/AllFonts.js')] : [])
-  ]);
-  return { desktop, converter, allFonts };
+  return discoverOffice(platform(), homedir(), process.env);
 }
 
 export function capabilities() {
