@@ -1,12 +1,27 @@
 # Clippendence Day
 
+[![Desktop compatibility](https://github.com/FamousAspect30/clippendence-day/actions/workflows/compatibility.yml/badge.svg)](https://github.com/FamousAspect30/clippendence-day/actions/workflows/compatibility.yml)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-1668c2)](#desktop-packages)
+[![macOS Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-222222)](#desktop-packages)
+[![Linux x64](https://img.shields.io/badge/Linux-x64-795600)](#desktop-packages)
+
 Published by **FamousAspect, LLC** · [Website](https://famousaspect.com/) · [X](https://x.com/famousaspect) · [LinkedIn](https://www.linkedin.com/in/famousaspect/)
 
 Clippendence Day 0.6.1 connects ONLYOFFICE Desktop Editors to local assistants that support MCP over stdio. Pair once, then choose which files to share. An assistant can read selected cells in a spreadsheet and write a summary straight into a slide, using the text box’s existing formatting.
 
 **Sharing an editable file allows direct edits without a per-edit prompt in ONLYOFFICE.** A remembered pairing connects every copy of this server under the same user account, state folder and discovery port, including clients started later. Enable the server only in clients you trust. File sharing defaults to **Manual**.
 
-**Installing on Windows?** Extract `Clippendence-Day-Windows.zip` into a permanent folder, then open `INSTALL.html` in your browser. The guide calculates the server path and includes copyable pairing and test requests.
+## Desktop packages
+
+Install Node.js 22 or newer and [ONLYOFFICE Desktop Editors](https://www.onlyoffice.com/desktop). Choose your ZIP from the **Artifacts** section of a [successful compatibility run](https://github.com/FamousAspect30/clippendence-day/actions/workflows/compatibility.yml) while signed in to GitHub, or [build locally](#build-from-source). CI packages expire after 30 days. Extract the ZIP into a permanent folder, then open its **INSTALL.html** for setup steps and a copyable configuration with the local path.
+
+| System | Archive | Native application tested by CI |
+| --- | --- | --- |
+| Windows x64 | `Clippendence-Day-Windows.zip` | Windows desktop ZIP |
+| macOS on Apple silicon | `Clippendence-Day-macOS.zip` | ARM disk image in Applications |
+| Ubuntu x64 | `Clippendence-Day-Linux.zip` | Native DEB package |
+
+The same server and plugin are inside each ZIP. Each guide uses its platform’s paths and shell commands. The badges identify CI targets. See the workflow for the result of each job. Other CPU architectures, Linux distributions and sandboxed packages have separate validation needs.
 
 ## Create a file without opening an editor
 
@@ -58,21 +73,30 @@ npm.cmd ci --ignore-scripts
 npm.cmd run build
 ```
 
-The build creates `dist/Clippendence-Day-Windows.zip` and its contents in `dist`. The portable MCP server, `clippendence-day.mjs`, includes its npm dependencies. The companion `Clippendence-Day.plugin` runs inside ONLYOFFICE. Open `INSTALL.html` alongside them for step-by-step setup. After changing the plugin, run the full build to refresh the ZIP.
+One build generates all three ZIPs in `dist/`. The folder also contains the standalone `clippendence-day.mjs` with bundled npm dependencies, `Clippendence-Day.plugin`, `INSTALL.html` (Windows), `INSTALL-macOS.html` and `INSTALL-Linux.html`. Run the full build after changing the plugin or guides.
 
-## Connect on Windows
+## Connect on Windows, macOS or Linux
 
 1. Keep the server file in a stable location. The examples below use the build folder. For an existing installation, see [Update or remove](#update-or-remove).
 2. In ONLYOFFICE Desktop Editors, open **Plugins → Plugin Manager → Install plugin manually** and select `dist/Clippendence-Day.plugin`. Enable **Plugins → Background plugins → Clippendence Day** once. Open the paperclip on the right side of the editor to see the sidebar. [ONLYOFFICE installation](https://api.onlyoffice.com/docs/desktop-editors/usage-api/adding-plugins) · [Background plugins](https://api.onlyoffice.com/docs/plugins/configuration/types)
-3. Add a local **stdio** server to your MCP client. Name it `clippendence-day`. Use `node` as the command and the absolute path to `clippendence-day.mjs` as a single argument, including any spaces. The client launches and stops the server. To get the path, run this in PowerShell from the project folder.
+3. Add a local **stdio** server to your MCP client. Name it `clippendence-day`. Use `node` as the command and the absolute path to `clippendence-day.mjs` as a single argument, including any spaces. The client launches and stops the server. From the project folder, use the command for your platform. In Windows PowerShell, run the following.
 
    ```powershell
    (Resolve-Path -LiteralPath .\dist\clippendence-day.mjs).Path
    ```
 
+   In macOS Terminal or a Linux shell, run the following.
+
+   ```sh
+   command -v node
+   printf '%s\n' "$PWD/dist/clippendence-day.mjs"
+   ```
+
+   A desktop client may use a different PATH from your terminal. If needed, use the absolute Node path as the command and the second path as its argument.
+
 4. Save the settings and restart the client. Repeat the server setup in each local app, agent or harness that should have access.
 
-If your client accepts an `mcpServers` JSON object, add the entry below to its existing configuration. Replace the example path with yours, doubling each backslash. Other clients use different configuration formats. See the [MCP local server guide](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
+If your client accepts an `mcpServers` JSON object, add the entry below to its existing configuration. Use the full path on your machine. On Windows, double each backslash in JSON. On macOS and Linux, use forward slashes and expand the home directory in full. Other clients use different configuration formats. See the [MCP local server guide](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
 
 ```json
 {
@@ -84,6 +108,14 @@ If your client accepts an `mcpServers` JSON object, add the entry below to its e
   }
 }
 ```
+
+### Check your installation
+
+Ask the assistant to call `list_file_formats`. Check `editorInstalled` for launching files, `converterInstalled` for PDF and image exports, and `fontsLocated` for rendered text. These flags report file discovery. Run a real export to verify the installation. Open Desktop Editors once to initialize its font cache.
+
+The server checks system and user application folders on Windows and macOS. Linux discovery includes the standard desktop launcher, the installation under `/opt/onlyoffice/desktopeditors` and exported Snap and Flatpak launchers. A sandboxed app may limit file access or leave the converter unavailable to the host. A native DEB or RPM is recommended for conversion.
+
+If needed, set absolute paths in your MCP client’s server environment. Set `CLIPPENDENCE_EDITOR` to the Desktop Editors executable, `CLIPPENDENCE_X2T` to the converter executable, and `CLIPPENDENCE_ALL_FONTS` to its `AllFonts.js` file. Each override takes precedence over discovery. Remove invalid overrides before retrying and restart the server.
 
 ## Pair once and share another file
 
@@ -172,6 +204,12 @@ try { npm.cmd test } finally { Remove-Item Env:CLIPPENDENCE_TEST_SERVER }
 | `test/diagram.test.mjs` | Optional diagram tool, six Visio formats, file changes, malformed input and size limits |
 
 To isolate a failure, run a single file, for example `node --test test/server.test.mjs`. The sidebar tests simulate the ONLYOFFICE host API and controls. For a desktop integration check, use the two-file example above with sample files. Confirm that the text changes immediately, keeps the slide’s formatting and can be undone.
+
+### Desktop checks
+
+After building, run `npm run test:desktop -- --require-converter` to check file creation, a revision-checked edit, PDF export and preview in a private workspace. For the complete Plugin Manager walkthrough, use `npm run test:desktop -- --live` in a disposable desktop account. Read the [desktop test instructions](test/desktop-check.md) first. A fresh account keeps your everyday pairing intact.
+
+The [compatibility workflow](.github/workflows/compatibility.yml) runs the source tests with Node 22 and the packaged server with Node 24. It checks the SHA-256 digest of each [ONLYOFFICE 10.0.0 download](https://github.com/ONLYOFFICE/DesktopEditors/releases/tag/v10.0.0) before installation. An isolated test copy of the plugin starts automatically and a test driver operates the sidebar in two real spreadsheets. It checks pairing, edits, readback, selection and revocation. The distributed plugin keeps its normal background activation. CI uses the plugin folder installation method. The interactive test covers the manual installer and visual formatting check.
 
 ### End-to-end production test
 

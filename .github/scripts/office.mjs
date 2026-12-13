@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readdir, mkdtemp, mkdir, rename, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { officePaths } from '../../authoring/formats.mjs';
 
@@ -36,19 +36,16 @@ if (process.platform === 'darwin') {
 } else if (process.platform === 'linux') {
   run('sudo', 'apt-get', 'update', '-qq');
   run('sudo', 'env', 'DEBIAN_FRONTEND=noninteractive', 'apt-get', 'install', '-y',
-    '--no-install-recommends', archive, 'xvfb', 'xauth', 'fonts-liberation');
+    '--no-install-recommends', archive, 'xvfb', 'xauth', 'fonts-liberation',
+    'libasound2t64', 'libgbm1', 'libgtk-3-0t64', 'libnss3', 'libxss1', 'libxdamage1', 'libxrandr2',
+    'libxcomposite1', 'libxkbcommon0', 'libxshmfence1', 'libdrm2', 'dbus-x11', 'xdg-utils');
 } else {
-  const root = join(work, 'extracted');
-  run('7z', 'x', '-bb0', '-o' + root, archive);
-  const dest = join(process.env.LOCALAPPDATA, 'ONLYOFFICE');
-  await mkdir(dest, { recursive:true });
-  const candidates = [root, ...(await readdir(root, { withFileTypes:true }))
-    .filter(p => p.isDirectory()).map(p => join(root, p.name))];
-  for (const dir of candidates) {
-    if (!(await stat(join(dir, 'DesktopEditors.exe')).catch(() => null))?.isFile()) continue;
-    await rename(dir, join(dest, 'DesktopEditors'));
-    break;
-  }
+  // The hosted workspace and LOCALAPPDATA can be on different volumes.
+  const parent = join(process.env.LOCALAPPDATA, 'ONLYOFFICE');
+  await mkdir(parent, { recursive:true });
+  const dest = join(parent, 'DesktopEditors');
+  await mkdir(dest);
+  run('7z', 'x', '-bb0', '-o' + dest, archive);
 }
 const {desktop,converter} = officePaths();
 console.log('Detected', {desktop,converter});

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { homedir } from 'node:os';
-import { basename, extname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { lstat, readFile, writeFile, readdir, mkdir, rename, unlink, link, open } from 'node:fs/promises';
 import { z } from 'zod';
 import { readDiagramBytes } from '../diagram.mjs';
@@ -98,9 +98,18 @@ async function readRegular(file, limit = maxBytes, missing) {
 async function launch(path) {
   const { desktop } = officePaths();
   if (!desktop) throw new Error('Set CLIPPENDENCE_EDITOR to the absolute ONLYOFFICE Desktop Editors executable.');
-  const child = spawn(desktop, [path], { shell: false, stdio: 'ignore', detached: true, windowsHide: false });
-  await once(child, 'spawn');
-  child.unref();
+  // A macOS app receives document-open events through Launch Services, even
+  // if an instance is already running. Keep custom command-line launchers direct.
+  if (process.platform === 'darwin' && desktop.endsWith('.app/Contents/MacOS/ONLYOFFICE')) {
+    const bundle = dirname(dirname(dirname(desktop)));
+    const opener = spawn('/usr/bin/open', ['-a', bundle, path], { shell: false, stdio: 'ignore' });
+    const [status] = await once(opener, 'exit');
+    if (status !== 0) throw Error('macOS could not open the file in ONLYOFFICE.');
+  } else {
+    const child = spawn(desktop, [path], { shell: false, stdio: 'ignore', detached: true, windowsHide: false });
+    await once(child, 'spawn');
+    child.unref();
+  }
   return { launched: true, path, next: 'Use list_documents after the file is shared. Opening does not auto-grant access.' };
 }
 
