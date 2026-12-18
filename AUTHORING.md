@@ -1,6 +1,30 @@
-# Creating and editing files with Clippendence Day 0.10.0
+# Creating and editing files with Clippendence Day 0.13.0
 
 Use **saved files** to build a new workbook, document, drawing or presentation without opening an editor. Use **live editing** when you want to watch changes in a file you already have open in ONLYOFFICE.
+
+## Live formulas
+
+Call `write_formula` with a live workbook ID and one formula starting with =. Use English function names and commas. Omit target to use the current selection, or specify a cell or rectangle up to 1,000 cells. The formula starts at the top left. Relative references move as ONLYOFFICE fills the target. Use $ to lock a row or column.
+
+```json
+{"id":"<workbook id>","target":{"sheet":"Adventures","address":"Q2:Q51"},"formula":"=SUMIFS('Adventure Upgrades'!$E:$E,'Adventure Upgrades'!$A:$A,$A2)"}
+```
+
+Call `read_range` with the same target and `includeFormulas: true` to check the expressions and displayed results. Formula storage and error-free calculation are separate checks. Use smaller ranges for long responses. Plain text writes and managed file creation still treat formulas separately. Save live edits in ONLYOFFICE.
+
+## Sort live rows
+
+Use `sort_range` with the document ID from `list_documents`. With no target, it sorts the active selection when the command runs. To pin a range, give the exact name of the active sheet and a bounded A1 rectangle.
+
+```jsonl
+{"id":"<workbook id>","column":"C","direction":"descending"}
+{"id":"<workbook id>","target":{"sheet":"Sheet1","address":"A1:C51"},"column":"C","direction":"ascending","hasHeader":true}
+```
+
+- Use worksheet column letters, including AA and later columns. Include every column that should move with the key. Cells outside the rectangle stay put.
+- The first row sorts with the rest unless `hasHeader` is true. For A2:C51 with headers on row 1, leave it false.
+- Select one block of up to 1,000 cells with at least two data rows. Unhide any hidden rows and use single-cell hyperlinks. ONLYOFFICE handles sorting, including data types, references and cell styles.
+- An editable shared worksheet is required. The result gives the range, column, direction and data row count. It does not send cell values to the assistant. If the result is unconfirmed, check the sheet before retrying. Use Undo in ONLYOFFICE to reverse a sort.
 
 ## Try a storyboard
 
@@ -47,7 +71,7 @@ Use `create_file` with `content.form` and a `.pdf` name. The server writes stand
 
 Use one to 100 fields per form and up to 32 automatically laid out pages. Use unique names of up to 64 ASCII letters, digits, underscores or hyphens starting with a letter. Supply two to ten distinct options for a radio group or two to 40 for a dropdown. The embedded layout uses the standard Helvetica font with Western European text. Unsupported characters and values that do not fit are rejected. The required flag is a PDF viewer hint. It does not prevent saving a blank template.
 
-**Privacy.** Any MCP client using the same profile and workspace can read saved answers. Live field-sharing controls apply only to the open editor. Private recovery copies can retain older answers. See [retention and access](PRIVACY.md).
+**Privacy.** Any MCP client using the same profile and workspace can read saved answers. In an open, shared document or PDF, `list_form_fields` returns field names and types. Selected answers may be visible through `read_selection`. Private recovery copies can retain older answers. See [retention and access](PRIVACY.md).
 
 ## Timed media exports
 
@@ -172,7 +196,7 @@ Use `.pdfa` for archival PDF. Still images contain the first page only. A deck e
 
 ## Live editing
 
-Pair with the plugin and share the open file. Ask the assistant to call `list_documents` for its live ID. `read_selection` reads selected text or the current spreadsheet rectangle. `write_text` writes immediately using the destination formatting. For selected text, preserve the paragraph count. **Save live changes in ONLYOFFICE.** Use Undo there to reverse a live edit.
+Remember the pairing to connect supported open files automatically, including files opened later. The plugin generates labels for unnamed files. Ask the assistant to call `list_documents` for the file’s live ID. `read_selection` reads selected text or the current spreadsheet rectangle. `write_text` writes immediately using the destination formatting. For selected text, preserve the paragraph count. **Save live changes in ONLYOFFICE.** Use Undo there to reverse a live edit.
 
 | Live spreadsheet tool | Example `target` alongside the live `id` |
 | --- | --- |
@@ -181,7 +205,7 @@ Pair with the plugin and share the open file. Ask the assistant to call `list_do
 | `insert_columns` | `{"sheet":"Take","column":2,"count":2}` inserts two whole columns before B |
 | `set_hyperlink` | `{"sheet":"Take","address":"B2","url":"https://famousaspect.com/","label":"Website"}` |
 
-For `read_range`, enable **Share any range in this workbook, including hidden cells** in the sidebar. This permission resets when sharing stops or the last client disconnects. Writes need no extra checkbox. Live ranges support up to 1,000 cells. Live text writes accept up to 8,000 characters. If a write times out, check the destination before retrying.
+In any shared workbook, `read_range` can read up to 1,000 cells per call, including hidden cells and cells outside the selection. Read-only access still allows these reads. Live text writes accept up to 8,000 characters. If a write times out, check the destination before retrying.
 
 ## Storage, access and recovery
 

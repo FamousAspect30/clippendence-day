@@ -16,6 +16,7 @@ function editor(plugin, Api) {
   script.runInNewContext({ window, setTimeout, clearTimeout, URL });
   return async (text, target, permitted = () => true, action) => {
     try {
+      if (action === 'write_formula') return structuredClone(await window.clipEditor.writeFormula(text,target,permitted));
       if (action) return structuredClone(await window.clipEditor.sheetAction(action, target, permitted));
       return structuredClone(await window.clipEditor.writeText(text, target, permitted));
     } finally {
@@ -110,6 +111,84 @@ test('uses native hyperlinks, retains labels, restores the selection and rejects
   assert.deepEqual(commands, [['link', 'A1', params.url, null, null, 'Title'], ['select', '$Z$9']]);
   await assert.rejects(liveSheet({ rejected: true }).run('set_hyperlink', params), /confirm/);
   await assert.rejects(liveSheet({ unsupported: true }).run('set_hyperlink', params), /cannot add/);
+});
+
+// Run the actual serialized command. Expose only the native sorting calls,
+// so a fallback to text replacement, selection changes or formatting fails.
+function sortable({ selection = '$A$2:$C$51', areas = 1, hidden, wideLink, unsupported, deny, mode = false } = {}) {
+  const records = Array.from({ length: 50 }, (_, i) => ({
+    count: (i * 17) % 50 + 1, link: 'https://example.org/' + i,
+    formula: 'relative ' + i, format: { style: i }
+  }));
+  const calls = [];
+  const keys = {
+    GetColumnsCount: () => 1, GetRowsCount: () => records.length,
+    GetRows: i => ({ GetEntireRow: () => ({ GetHidden: () => hidden === i }) }),
+    GetValue: () => records.map(r => [r.count])
+  };
+  const data = {
+    GetRowsCount: keys.GetRowsCount, GetColumnsCount: () => 3,
+    GetHyperlinks: () => records.map((record, index) => ({
+      GetRange: () => ({ GetRowsCount: () => wideLink ? 2 : 1, GetColumnsCount: () => 1,
+        GetAddress: () => '$B$' + (index + 2) }),
+      GetAddress: () => deny === 'anchored' ? 'https://example.org/' + index : record.link,
+      GetSubAddress: () => ''
+    })),
+    SetSort: unsupported ? undefined : (key, order, ...args) => {
+      assert.equal(key, keys);
+      assert.deepEqual(args, [null, null, null, null, 'xlNo', 'xlSortColumns']);
+      calls.push(order);
+      if (deny === 'protected') return null;
+      if (!deny) records.sort((a,b) => order === 'xlDescending' ? b.count - a.count : a.count - b.count);
+    }
+  };
+  const sheet = {
+    GetName: () => 'Sales',
+    GetSelection: () => ({ GetAreas: () => ({ GetCount: () => areas }), GetAddress: () => selection }),
+    GetRange: address => ({ 'A2:C51': data, 'C2:C51': keys, 'Z2:AB51': data, 'AA2:AA51': keys })[address]
+  };
+  const run = editor({ info: { editorType: 'cell', isViewMode: mode } }, {
+    GetActiveSheet: () => sheet, GetSheet: name => name === 'Sales' ? sheet : null
+  });
+  return { records, calls, sort: (options = {}, allowed = true) => run(null, {
+    column: 'C', direction: 'descending', hasHeader: false, ...options
+  }, () => allowed, 'sort_range') };
+}
+
+test('native sort reorders selected records by worksheet column and excludes an explicit header', async () => {
+  const { records, calls, sort } = sortable();
+  const original = structuredClone(records);
+  const result = await sort();
+  assert.deepEqual(result, { applied: true, sheet: 'Sales', address: 'A2:C51', column: 'C',
+    direction: 'descending', hasHeader: false, rows: 50 });
+  assert.deepEqual(records, original.sort((a,b) => b.count - a.count));
+  const header = await sort({ ...target('A1:C51'), direction: 'ascending', hasHeader: true });
+  assert.equal(header.rows, 50);
+  assert.deepEqual(records, original.reverse());
+  assert.equal((await sort({ column: 'aa', ...target('$Z$2:$AB$51') })).column, 'AA');
+  assert.deepEqual(calls, ['xlDescending','xlAscending','xlDescending']);
+  assert.equal((await sort()).applied, true, 'an already sorted selection is valid');
+});
+
+test('native sort fails closed on ambiguous ranges, protected sheets or unsupported operations', async () => {
+  const { calls, sort } = sortable();
+  for (const args of [
+    { column: 'D' }, { column: '1' }, { direction: 'sideways' }, { hasHeader: 1 },
+    { sheet: 'Sales' }, { address: 'A2:C51' }, { ...target('A1:C1') }, { ...target('A1:C2'), hasHeader: true },
+    { ...target('A1:C334') }, { ...target('Z2:AB51'), column: 'C' }, { ...target('C51:A2') }
+  ]) await assert.rejects(sort(args));
+  assert.deepEqual(calls, []);
+  await assert.rejects(sort({}, false), /editable/);
+  for (const option of [{ areas: 2 }, { hidden: 4 }, { wideLink: true }, { mode: true }, { unsupported: true }]) {
+    const fixture = sortable(option);
+    await assert.rejects(fixture.sort());
+    assert.deepEqual(fixture.calls, []);
+  }
+  for (const deny of ['protected','skipped','anchored']) {
+    const fixture = sortable({ deny });
+    await assert.rejects(fixture.sort(), /not confirmed/);
+    assert.equal(fixture.calls.length, 1);
+  }
 });
 
 function spreadsheet({ rows = 1, columns = 1, areas = 1, formats = {}, accepted = true } = {}) {
@@ -217,4 +296,23 @@ test('never fall back to paste after unsafe or unsuccessful smart replacement', 
   const { edits, write } = document({ accepted: false });
   await assert.rejects(write('New'), /did not confirm/);
   assert.deepEqual(edits, [['ReplaceTextSmart', [['New'], '\t', '\n']]]);
+});
+
+test('native formulas use one rectangle, verify readback and respect sharing', async () => {
+  const writes = [];
+  const range = {
+    GetAddress: () => 'Q2:Q3', GetRowsCount: () => 2, GetColumnsCount: () => 1,
+    GetAreas: () => ({GetCount: () => 1}),
+    SetValue: f => { writes.push(f); return true; },
+    GetFormula: () => [['=A2+1'],['=A3+1']]
+  };
+  const sheet = {GetName: ()=>'Sales',GetSelection:()=>range,GetRange:()=>range};
+  const send=editor({info:{editorType:'cell'}},{GetSheet:()=>sheet,GetActiveSheet:()=>sheet});
+  const write=(s,t,ok=true)=>send(s,t,()=>ok,'write_formula');
+  assert.equal((await write('=A2+1')).rows,2);
+  assert.equal((await write('=A2+1',target('Q2:Q3'))).applied,true);
+  await assert.rejects(write('=A2+1',undefined,false));
+  await assert.rejects(write('text'));
+  await assert.rejects(write('=1',target('Q1:Q1001')));
+  assert.deepEqual(writes,['=A2+1','=A2+1']);
 });

@@ -33,9 +33,9 @@ node examples/desktop-check.mjs --live
 The driver runs the automated checks first. Follow the terminal prompts and type each confirmation only after performing its step.
 
 1. Confirm the fresh profile. The driver opens a generated workbook in ONLYOFFICE. In **Plugins → Plugin Manager → Install plugin manually**, choose the printed `dist/Clippendence-Day.plugin` path. Enable Clippendence Day under **Background plugins**. Reopen the sample if needed.
-2. Open the paperclip sidebar. Use the workbook name printed by the driver, including the extension. Paste the one-time code within five minutes. Check **Remember this computer** and choose **Pair and share**. Keep sharing **Manual**. Enable **Share any range** only in this sample workbook.
+2. Open the paperclip sidebar. Use the workbook name printed by the driver, including the extension. Paste the one-time code within five minutes. Check **Remember this computer**, choose **Pair and share** and leave sharing on **Automatic**. Keep only the generated samples open.
 3. Select A1. The driver checks the unique worksheet name, both sample values and the selected cell before sending its single live edit. B1 should change from **Pending** to **Confirmed** in bold while A1 stays selected. MCP checks both values and the selection. Confirm the font weight visually.
-4. Keep the workbook open. In the new document, check the printed file label, click **Share this file** and highlight the full sample line. The driver checks the selection and verifies that both files are connected with one remembered device. A second code prompt is a failure.
+4. Keep the workbook open. Highlight the full sample line in the new document. The driver checks the selection and verifies that both files connected automatically with one remembered device. A second code prompt or a per-file sharing step is a failure.
 5. Use **Manage devices → Forget this computer** in the test sidebar. The driver checks revocation and disconnection. Close both samples without saving. Remove the plugin from the disposable profile if desired. Type the final confirmation to remove the temporary files.
 
 If a live check stops after launch, forget the test pairing in the disposable profile and close the samples before discarding the printed temporary folder. Keep codes and private profile files out of issue reports.

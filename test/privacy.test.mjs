@@ -9,7 +9,9 @@ test('read-only server refuses writes before the editor or disk sees them', asyn
   }));
   for (const [name,args] of [
     ['create_file',{name:'Unwritten.docx',content:{paragraphs:['No write']}}],
+    ['write_formula',{id:'unused',formula:'=1+2'}],
     ['write_text',{id:'unused',text:'never sent'}],
+    ['sort_range',{id:'unused',column:'C',direction:'descending'}],
     ['insert_columns',{id:'unused',target:{sheet:'Data',column:2,count:1}}]
   ]) {
     const res = await call(name,args);

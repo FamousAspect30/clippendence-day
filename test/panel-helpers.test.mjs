@@ -30,8 +30,8 @@ test('each edit uses the current connection, read-only setting and viewer state 
     permitted = check;
     return { applied:true };
   };
-  const {dispatch, control, info} = fixture({sheetAction: accept, writeText: accept});
-  for (const action of ['write_text', 'insert_columns', 'set_hyperlink']) {
+  const {dispatch, control, info} = fixture({sheetAction: accept, writeText: accept, writeFormula: accept});
+  for (const action of ['write_text', 'write_formula', 'insert_columns', 'sort_range', 'set_hyperlink']) {
     let online = true;
     const run = () => dispatch({action, text:'Private text'}, () => online);
     assert.equal((await run()).result.applied, true);
@@ -51,23 +51,81 @@ test('each edit uses the current connection, read-only setting and viewer state 
   await assert.rejects(dispatch({action:'constructor'}, () => true), /Unsupported/);
 });
 
-test('withdrawn field and range grants suppress results from an in-flight editor call', async () => {
-  for (const [action, checkbox, group] of [
-    ['read_range','allowRanges','ranges'], ['list_form_fields','allowFields','fields']
-  ]) {
+test('sort dispatch forwards the range, confirms the write and keeps targets out of activity', async () => {
+  const target = {sheet:'Private', address:'A2:C51', column:'C', direction:'descending', hasHeader:false};
+  const {dispatch, view, control} = fixture({
+    sheetAction(action, args, permitted) {
+      assert.equal(action, 'sort_range');
+      assert.deepEqual(args, target);
+      assert.ok(permitted());
+      return {applied:true};
+    }
+  });
+  const request = {action:'sort_range', target};
+  const reply = await dispatch(request, () => true);
+  assert.equal(reply.message, 'Sorted the range.');
+  assert.equal(reply.result.applied, true);
+  view.describeAccess('cell', false);
+  assert.match(control('access').textContent, /sort ranges/);
+  view.describeAccess('cell', true);
+  assert.doesNotMatch(control('access').textContent, /sort ranges/);
+  view.record('Client', request.action, true);
+  assert.match(control('events').items[0].textContent, /Client · Sort range · Completed$/);
+  assert.doesNotMatch(control('events').items[0].textContent, /Private|A2:C51/);
+  const blocked = fixture({sheetAction: () => ({applied:false})});
+  await assert.rejects(blocked.dispatch(request, () => true), /Check the sheet/);
+});
+
+test('shared editors allow range and form reads in read-only mode without extra switches', async () => {
+  const target = {sheet:'Data', address:'B2:D2'};
+  const result = {...target, values:[['A','B','C']]};
+  const fields = {fields:[{name:'First',type:'text'}],total:1};
+  const {dispatch, info, control} = fixture({
+    sheetAction(action, args, connected) {
+      assert.equal(action, 'read_range');
+      assert.deepEqual(args, target);
+      assert.ok(connected());
+      return result;
+    },
+    listFields: () => fields
+  });
+  const read = () => dispatch({action:'read_range', target}, () => true);
+  const list = () => dispatch({action:'list_form_fields'}, () => true);
+  info.isViewMode = true;
+  control('readOnly').checked = true;
+  info.editorType = 'cell';
+  assert.deepEqual((await read()).result, result);
+  await assert.rejects(list(), /Form listing/);
+  for (const type of ['word','pdf']) {
+    info.editorType = type;
+    assert.deepEqual((await list()).result, fields);
+    await assert.rejects(read(), /spreadsheet/);
+  }
+  info.editorType = 'slide';
+  await assert.rejects(read(), /spreadsheet/);
+  await assert.rejects(list(), /Form listing/);
+  info.editorType = 'word';
+  info.editorSubType = 'pdf';
+  assert.deepEqual((await list()).result, fields);
+});
+
+test('disconnecting before or during a read suppresses selection, range and field data', async () => {
+  for (const action of ['read_selection','read_range','list_form_fields']) {
     const pending = Promise.withResolvers();
-    const getData = () => pending.promise;
-    const {dispatch, control} = fixture({sheetAction:getData, listFields:getData});
-    const run = () => dispatch({action}, () => true);
-    await assert.rejects(run(), /Enable/);
-    control(checkbox).checked = true;
-    control(group).hidden = true;
-    await assert.rejects(run(), /Enable/);
-    control(group).hidden = false;
+    let calls = 0;
+    const getData = () => { calls++; return pending.promise; };
+    const {dispatch, info} = fixture({sheetAction:getData, listFields:getData, readSelection:getData});
+    info.editorType = action === 'read_range' ? 'cell' : 'word';
+    let connected = false;
+    const run = () => dispatch({action}, () => connected);
+    await assert.rejects(run(), /Sharing stopped/);
+    assert.equal(calls, 0);
+    connected = true;
     const request = run();
-    control(checkbox).checked = false;
+    assert.equal(calls, 1);
+    connected = false;
     pending.resolve({values: ['Sensitive']});
-    await assert.rejects(request, /sharing stopped/);
+    await assert.rejects(request, /Sharing stopped/);
   }
 });
 

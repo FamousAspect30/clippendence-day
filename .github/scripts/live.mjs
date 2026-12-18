@@ -49,8 +49,8 @@ probe.on('connection', socket => {
   });
 });
 
-// This runs inside the test copy of the real panel. Use the normal controls
-// only in the two generated spreadsheets. No credentials are printed or uploaded.
+// This runs inside the test copy of the real panel. Pair only the first
+// generated workbook. The second must connect without any UI interaction.
 function controls(port, names, code) {
   const socket = new WebSocket('ws://127.0.0.1:' + port);
   const el = id => document.getElementById(id);
@@ -64,15 +64,12 @@ function controls(port, names, code) {
         clearInterval(poll);
         return;
       }
-      if (clicked) {
-        if (!el('connected').hidden) {
-          if (!el('allowRanges').checked) el('allowRanges').click();
-          socket.send('connected and sharing ranges');
-          clearInterval(poll);
-        }
+      if (!el('connected').hidden) {
+        socket.send(clicked ? 'paired first workbook' : 'connected automatically');
+        clearInterval(poll);
         return;
       }
-      if (el('connect').disabled || el('editor').textContent !== 'Spreadsheet') return;
+      if (clicked || el('connect').disabled || el('editor').textContent !== 'Spreadsheet') return;
       const index = names.indexOf(el('label').value);
       if (index < 0) {
         socket.send('unexpected file label');
@@ -84,10 +81,6 @@ function controls(port, names, code) {
         el('code').value = code;
         socket.send('pairing');
         el('connect').click();
-      } else if (index === 1 && !el('share').hidden && !el('share').disabled) {
-        clicked = true;
-        socket.send('reusing pairing');
-        el('share').click();
       }
     }, 250);
   };
@@ -117,6 +110,22 @@ async function install() {
   console.log('Installed the test copy from', zipName, config.version);
 }
 
+// A permutation of 1² through 50² distinguishes a numeric sort from a text sort.
+const scores = Array.from({length:50}, (_,i) => (i * 17 % 50 + 1) ** 2);
+const row = (score,i) => ['Game ' + score, 'Club ' + score, score, 'Fixed ' + i];
+
+async function checkSort(id, before, after) {
+  for (const [direction,address,hasHeader] of [['descending','A2:C51',false], ['ascending','A1:C51',true]]) {
+    const sorted = await call('sort_range',{id, column:'C', direction, hasHeader, target:{sheet,address}});
+    assert.equal(sorted.applied,true);
+    const {values} = await call('read_range',{id,target:{sheet,address:'A1:D51'}});
+    const ordered = [...scores].sort((a,b) => direction === 'ascending' ? a-b : b-a);
+    assert.deepEqual(values, [[fixture,after,'Members','Marker'], ...ordered.map((n,i) => row(n,i).map(String))]);
+    assert.deepEqual(await call('read_selection',{id}),before);
+  }
+  console.log('PASS  Numeric row sorts with linked labels, unchanged header, adjacent column and selection');
+}
+
 async function run() {
   const env = { CLIPPENDENCE_HOME:join(root,'state'), CLIPPENDENCE_DISCOVERY_PORT:'43763' };
   for (const k of ['DISPLAY','XAUTHORITY','XDG_RUNTIME_DIR','DBUS_SESSION_BUS_ADDRESS','TMPDIR','LANG']) {
@@ -127,7 +136,18 @@ async function run() {
   await install();
   for (const [i,name] of names.entries()) {
     const initial = 'Before ' + i, after = 'Updated ' + i;
-    await call('create_file',{name,content:{sheets:[{name:sheet,rows:[[fixture,initial]],widths:[25,25]}]}});
+    const tab = {name:sheet,rows:[[fixture,initial]],widths:[25,25]};
+    if (i === 0) {
+      tab.rows[0].push('Members','Marker');
+      tab.rows.push(...scores.map(row));
+      tab.links = scores.map((score,j) => ({address:'B' + (j+2), url:'https://example.org/club/' + score}));
+    }
+    const sheets = [tab];
+    if (i === 1) {
+      tab.rows.push(['a'],['b']);
+      sheets.push({name:'Upgrade Costs',rows:[['ID','Cost'],['a',3],['b',21],['a',5]]});
+    }
+    await call('create_file',{name,content:{sheets}});
     const result = await call('open_file',{name});
     assert.ok(result.launched);
     console.log('Launched workbook',i+1);
@@ -151,6 +171,20 @@ async function run() {
     assert.deepEqual((await read()).values, [[fixture,after]]);
     assert.deepEqual(await selected(), before);
     console.log('PASS  Live read, targeted B1 edit and unchanged selection',i+1);
+    if (i === 0) await checkSort(id,before,after);
+    if (i === 1) {
+      const target = {sheet,address:'Q2:Q3'};
+      const formula = "=SUMIFS('Upgrade Costs'!$B:$B,'Upgrade Costs'!$A:$A,$A2)";
+      const totals = () => call('read_range',{id,target,includeFormulas:true});
+      assert.equal((await call('write_formula',{id,target,formula})).applied,true);
+      const filled = await totals();
+      assert.deepEqual(filled.values,[['8'],['21']]);
+      assert.match(filled.formulas[1][0],/\$A3/);
+      await call('write_text',{id,target:{sheet:'Upgrade Costs',address:'B2'},text:'10'});
+      assert.deepEqual((await totals()).values,[['15'],['21']]);
+      assert.deepEqual(await selected(),before);
+      console.log('PASS  Native formula fill and cross-sheet recalculation');
+    }
   }
   const { devices } = await call('list_paired_devices');
   assert.equal(devices.length,1);

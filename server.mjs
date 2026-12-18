@@ -5,7 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { readDiagram } from './diagram.mjs';
-import { startBridge } from './live/bridge.mjs';
+import { liveWrites, startBridge } from './live/bridge.mjs';
 import { registerLive } from './live/tools.mjs';
 
 const args = process.argv.slice(2);
@@ -23,9 +23,7 @@ const mcp = new McpServer({
 });
 const readOnly = process.env.CLIPPENDENCE_READ_ONLY === '1';
 const mutations = new Set([
-  'write_text',
-  'insert_columns',
-  'set_hyperlink',
+  ...liveWrites,
   'create_file',
   'edit_file',
   'restore_file',

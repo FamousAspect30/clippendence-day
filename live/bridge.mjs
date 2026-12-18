@@ -3,6 +3,8 @@ import { once } from 'node:events';
 import { z } from 'zod';
 import { createTrust, localSocketServer } from '../trust.mjs';
 
+export const liveWrites = ['write_formula', 'write_text', 'insert_columns', 'sort_range', 'set_hyperlink'];
+
 const documentFields = {
   editor: z.enum(['word', 'cell', 'slide', 'pdf']),
   label: z.string().trim().min(1).max(255),
@@ -99,6 +101,7 @@ export async function startBridge({ clientLabel, version, reply, fail }) {
   function request(id, action, text, target) {
     const doc = documents.get(id);
     if (!doc || !authorized(doc)) return fail('Document is not connected.');
+    if (action === 'write_formula' && doc.info.editor !== 'cell') return fail('Formulas require a spreadsheet.');
     if (action === 'list_form_fields' && !['word', 'pdf'].includes(doc.info.editor)) {
       return fail('Form fields require a word or PDF document.');
     }
@@ -110,7 +113,7 @@ export async function startBridge({ clientLabel, version, reply, fail }) {
         clearTimeout(timer);
         doc.pending.delete(requestId);
         if (typeof error === 'string') return resolve(fail(error));
-        if (['write_text', 'insert_columns', 'set_hyperlink'].includes(action) && result?.applied !== true) {
+        if (liveWrites.includes(action) && result?.applied !== true) {
           return resolve(fail('The editor did not confirm the write. Check the document before retrying.'));
         }
         if (!result || typeof result !== 'object' || Array.isArray(result)) {

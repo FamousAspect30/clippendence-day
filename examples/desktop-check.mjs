@@ -104,7 +104,7 @@ async function interactive(call, version, ask, beforeOpen) {
     if (list.length === count) return list.find(d => d.editor === editor && d.label === label);
   }, 'Expected the shared test file named ' + label + '. Check its label and sharing mode.');
 
-  console.log('Use a disposable OS account with a fresh, unpaired ONLYOFFICE profile.');
+  console.log('Use a disposable OS account with a fresh, unpaired ONLYOFFICE profile. Keep only the generated samples open.');
   console.log('This test remembers a temporary pairing and edits only the generated workbook.');
   console.log('Stop if you already use Clippendence Day in this profile.');
   await ask('Confirm this is a fresh profile', 'FRESH');
@@ -118,8 +118,8 @@ async function interactive(call, version, ask, beforeOpen) {
 
   console.log('Name for this file must be', book);
   console.log('One-time code valid for five minutes', (await call('get_pairing_code')).code);
-  console.log('Check Remember this computer and click Pair and share. Keep Manual mode.');
-  console.log('Enable Share any range for this sample only. Select A1 and leave it selected.');
+  console.log('Check Remember this computer and click Pair and share. Leave Automatic mode on.');
+  console.log('Select A1 and leave it selected.');
   await ask('Run the targeted edit of B1', 'EDIT');
   const file = await find('cell', book, 1);
   const remembered = await devices();
@@ -144,8 +144,8 @@ async function interactive(call, version, ask, beforeOpen) {
   await ask('Confirm B1 still appears in bold and leave the workbook open', 'BOLD');
 
   assert.equal((await call('open_file', { name: doc })).launched, true);
-  console.log('In the new document open the sidebar. Name for this file must be', doc);
-  console.log('Click Share this file without another code. Highlight the complete line', marker);
+  console.log('The new document should connect automatically.', doc);
+  console.log('Highlight the complete line', marker);
   await ask('Read the highlighted line', 'READ');
   const second = await find('word', doc, 2);
   assert.ok((await shared()).some(d => d.id === file.id), 'The original workbook disconnected.');

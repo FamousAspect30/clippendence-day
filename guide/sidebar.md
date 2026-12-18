@@ -2,11 +2,13 @@
 
 Use [desktop setup](setup.md) for the installer, diagnostics, update checks and removal. The sidebar connects desktop files to your local MCP clients. Web editing is outside this release.
 
-## Start with one file
+## Pair once
+
+With **Remember this computer** on, all supported open files connect automatically, including files you open later. Close sensitive files before pairing. With remembering off, only the file you pair connects to the client that issued the code.
 
 Open the paperclip in ONLYOFFICE. Use **Preview selection** to see a local sample. Request a fresh pairing code in your assistant. Use **Limit this open file to reading** if you want analysis without live edits. The code works once for five minutes. Select **Pair and share**.
 
-Leave **Remember this computer** on to use the same pairing from another open file. Select **Share this file** there. If you leave remembering off, the connection belongs only to the client that issued the code. Each client assigns its own live document IDs.
+Ask your assistant to call `list_documents`. Unnamed files get generated labels. Each client assigns its own live document IDs. To choose individual files, select **Manual** in Settings.
 
 **Check connection** checks the editor and local client discovery without sharing the selection. The version in the header belongs to the sidebar. If it differs from the server, update both components and restart. In the setup wizard, the separate **doctor** check tests saved edits, recovery, fonts and the converter.
 
@@ -20,7 +22,7 @@ Leave **Remember this computer** on to use the same pairing from another open fi
 | PDF | Summarize the selected text. A scanned page needs a text layer first. |
 | Managed files | Create a three-page Visio storyboard, export it to slides and verify the saved PDF. |
 
-An active client can read changing selections. Spreadsheet targets can extend outside the selection. Access to other ranges for reads and to form field names requires separate switches. Live edits apply directly in the existing style. Use editor Undo for live work, or [restore a snapshot](../AUTHORING.md) for a closed managed file.
+An active client can read changing selections, any spreadsheet range including hidden cells (up to 1,000 cells per call), and field names and types in shared documents and PDFs. Read-only access still allows these reads. Editable spreadsheets support writes outside the selection. Live edits apply directly in the existing style. Use editor Undo for live work, or [restore a snapshot](../AUTHORING.md) for a closed managed file.
 
 ## Stay in control
 

@@ -7,11 +7,12 @@
   const profileKey = "clippendence-day.profile.v2";
   const policies = {
     manual: "Choose Share this file for each file you want to share.",
-    automatic: "Share all open and newly opened files with detected names. Excluded files stay private.",
+    automatic: "Share all open and newly opened files. Excluded files stay private.",
     private: "All files stay disconnected until you change this setting."
   };
   let profile;
   let exclusionKey;
+  let autoEligible = false;
   let excluded = false;
   let manual = false;
   let stopped = false;
@@ -57,12 +58,14 @@
     try {
       const saved = JSON.parse(window.localStorage.getItem(profileKey));
       if (!saved?.device?.id || !Object.hasOwn(policies, saved.mode)) return null;
-      // Older profiles allowed automatic sharing for review only. Keep the
-      // pairing, pause and exclusions, but require a new choice of Automatic.
+      // Pre-direct-edit profiles paired for review only. Keep that distinction.
       if (saved.directEdits !== true || Object.hasOwn(saved, "target")) {
         const mode = saved.mode === "private" ? "private" : "manual";
         return { device: saved.device, mode, paused: Boolean(saved.paused), directEdits: true };
       }
+      // Manual was the default in 0.4–0.11. A new explicit Manual choice
+      // survives reloads and other panels changing unrelated preferences.
+      if (saved.mode === "manual" && !saved.manualByChoice) saved.mode = "automatic";
       return saved;
     } catch { /* No storage gives one-time pairing only. */ }
     return null;
@@ -74,7 +77,7 @@
   }
 
   const enabled = p => p && p.mode !== "private" && !p.paused;
-  const wanted = p => enabled(p) && !stopped && (manual || (p.mode === "automatic" && exclusionKey));
+  const wanted = p => enabled(p) && !stopped && (manual || (p.mode === "automatic" && autoEligible));
 
   // Check the profile at request time even if a hidden panel has not yet
   // received the storage event from another document.
@@ -132,15 +135,13 @@
     byId("exclude").checked = excluded;
     byId("thisDevice").textContent = profile.device.name + " · " + profile.device.id.slice(0, 8);
     if (!exclusionKey) {
-      byId("explanation").textContent = t("No filename was detected. Enter a name and share manually.");
+      byId("explanation").textContent = t("No filename was detected. Use Stop sharing to disconnect this file.");
     }
   }
 
   function disconnect(message, error = false) {
     for (const { socket } of connections.values()) socket.close();
     connections.clear();
-    byId("allowFields").checked = false;
-    byId("allowRanges").checked = false;
     status(message, error);
     render();
   }
@@ -158,22 +159,24 @@
     if (!Object.hasOwn(names, type)) return status("Unsupported editor.", true);
     editor = type;
     byId("editor").textContent = t(names[editor]);
-    byId("fields").hidden = editor !== "word" && editor !== "pdf";
-    byId("ranges").hidden = editor !== "cell";
-    byId("allowRanges").checked = false;
     const readOnly = byId("readOnly");
     readOnly.checked = readOnly.disabled = Boolean(plugin.info.isViewMode);
     readOnly.onchange = () => view.describeAccess(editor, readOnly.checked);
     readOnly.onchange();
 
     const [name, storage] = await Promise.all([window.clipEditor.filename(), link.init()]);
-    byId("label").value = name;
+    // Untitled files need distinct labels but have no stable identity for an exclusion.
+    byId("label").value = name || t("Untitled {editor} {id}", {
+      editor: t(names[editor]),
+      id: window.crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, "0")
+    });
     let remember = storage;
     try {
       if (storage) {
         window.localStorage.setItem(profileKey + ".check", "1");
         window.localStorage.removeItem(profileKey + ".check");
         if (name) exclusionKey = profileKey + ".exclude." + await link.digest(editor + "/" + name.toLowerCase());
+        autoEligible = true;
       }
     } catch { remember = false; }
     byId("remember").disabled = !remember;
@@ -220,7 +223,10 @@
   }
 
   function saveProfile(next) {
-    window.localStorage.setItem(profileKey, JSON.stringify({ ...next, directEdits: true }));
+    const saved = { ...next, directEdits: true };
+    if (saved.mode === "manual") saved.manualByChoice = true;
+    else delete saved.manualByChoice;
+    window.localStorage.setItem(profileKey, JSON.stringify(saved));
   }
 
   function update(change) {
@@ -286,11 +292,7 @@
   function lost(connection, message, error = false) {
     if (!active(connection)) return;
     connections.delete(connection.id);
-    if (!liveCount()) {
-      byId("allowFields").checked = false;
-      byId("allowRanges").checked = false;
-      status(message, error);
-    }
+    if (!liveCount()) status(message, error);
     render();
   }
 
@@ -317,13 +319,13 @@
         const device = await link.save(result);
         if (!active(connection)) return;
         if (readProfile()) throw new Error("A different file already paired this computer.");
-        saveProfile({ device, mode: "manual", paused: false });
+        saveProfile({ device, mode: "automatic", paused: false });
         profile = readProfile();
         if (!profile) throw new Error("Could not save the pairing.");
         connections.delete(connection.id);
         connection.id = result.session.id;
         connections.set(connection.id, connection);
-        manual = true;
+        manual = false;
         stopped = false;
       }
       if (socket.readyState !== WebSocket.OPEN) throw new Error("Client disconnected.");

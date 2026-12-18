@@ -17,7 +17,7 @@ test('starts with scoped tools and empty document and device lists', async t => 
   assert.deepEqual(tools.map(tool => tool.name).sort(), [
     'create_file', 'edit_file', 'export_file', 'forget_device', 'get_activity', 'get_pairing_code', 'get_session_info',
     'insert_columns', 'list_documents', 'list_file_formats', 'list_file_history', 'list_files', 'list_form_fields', 'list_paired_devices',
-    'open_file', 'open_source', 'preview_file', 'read_file', 'read_range', 'read_selection', 'restore_file', 'set_hyperlink', 'verify_file', 'write_text'
+    'open_file', 'open_source', 'preview_file', 'read_file', 'read_range', 'read_selection', 'restore_file', 'set_hyperlink', 'sort_range', 'verify_file', 'write_formula', 'write_text'
   ]);
   for (const tool of tools) assert.equal(tool.inputSchema.additionalProperties, false);
   assert.deepEqual(await value('list_documents'), { documents: [] });
@@ -87,6 +87,7 @@ test('rejects old proposals, styling and invalid arguments before dispatch and p
     ['read_selection', { id: '' }],
     ['read_selection', { id, range: 'A1' }],
     ['list_form_fields', { id }],
+    ['sort_range', { id, column: 'C', direction: 'descending' }],
     ['propose_text', { id, text: 'Review this first' }],
     ['write_text', { id, text: '' }],
     ['write_text', { id, text: 1 }],
@@ -104,6 +105,28 @@ test('rejects old proposals, styling and invalid arguments before dispatch and p
   assert.deepEqual(request, { type: 'request', requestId: request.requestId, action: 'write_text', text });
   respond(socket, request, { applied: true });
   assert.deepEqual(await write, { applied: true });
+});
+
+test('formula writes and formula readback use the spreadsheet bridge', async t => {
+  const { call, value } = await startServer(t);
+  const { id, socket } = await pair((await value('get_pairing_code')).code, 'cell', 'Costs');
+  const target = { sheet:'Adventures',address:'Q2:Q3' };
+  const formula = '=SUMIFS(Upgrades!$E:$E,Upgrades!$A:$A,$A2)';
+  for (const bad of ['=', 'text', '=1\n=2', '=1\t=2']) {
+    assert.ok((await call('write_formula',{id,target,formula:bad})).isError);
+  }
+  const written = value('write_formula',{id,target,formula});
+  const req = await receive(socket);
+  assert.equal(req.action,'write_formula');
+  assert.equal(req.text,formula);
+  assert.deepEqual(req.target,target);
+  respond(socket,req,{applied:true});
+  assert((await written).applied);
+  const read = value('read_range',{id,target,includeFormulas:true});
+  const next = await receive(socket);
+  assert.equal(next.target.includeFormulas,true);
+  respond(socket,next,{formulas:[[formula]]});
+  assert.equal((await read).formulas[0][0],formula);
 });
 
 test('routes plain TSV to one exact spreadsheet address and rejects invalid targets before dispatch', async t => {
@@ -137,6 +160,54 @@ test('routes plain TSV to one exact spreadsheet address and rejects invalid targ
   assert.deepEqual(last.target, lastCell);
   respond(socket, last, { applied: true });
   assert.deepEqual(await single, { applied: true });
+});
+
+test('sorts only in live spreadsheets, routes selection or an explicit range and requires confirmation', async t => {
+  const { call, value } = await startServer(t);
+  const { id, socket } = await pair((await value('get_pairing_code')).code, 'cell', 'Sheet');
+  const sort = { id, column: 'c', direction: 'descending' };
+  const received = [];
+  socket.on('message', data => received.push(JSON.parse(data)));
+  for (const invalid of [
+    { id, column: 'C' }, { id, direction: 'descending' }, { ...sort, direction: 'sideways' },
+    { ...sort, hasHeader: 'true' }, { ...sort, target: { address: 'A1:C3' } },
+    ...['A1', 'XFE', 'A:C', 'C ', 3].map(column => ({ ...sort, column })),
+    ...['A2:C2', 'D2:F3', 'A2:B3', 'A1:C334', 'A1:C1048577', 'B1:C2,D1:D2'].map(address =>
+      ({ ...sort, target: { sheet: 'Sheet1', address } })),
+    { ...sort, hasHeader: true, target: { sheet: 'Sheet1', address: 'A1:C2' } }
+  ]) {
+    const r = await call('sort_range', invalid);
+    assert.ok(r.isError, JSON.stringify(invalid));
+  }
+  const pending = call('sort_range', sort);
+  const selection = await receive(socket);
+  assert.equal(received.length, 1);
+  assert.deepEqual(selection, {
+    type: 'request', requestId: selection.requestId, action: 'sort_range',
+    target: { column: 'C', direction: 'descending', hasHeader: false }
+  });
+  respond(socket, selection, { applied: false });
+  const refused = await pending;
+  assert.ok(refused.isError);
+  assert.match(refused.content[0].text, /did not confirm/);
+
+  for (const args of [
+    { ...sort, target: { sheet: 'Sheet1', address: 'A2:C51' } },
+    { id, column: 'xfd', direction: 'ascending', hasHeader: true,
+      target: { sheet: 'Totals', address: '$XFC$1048077:$XFD$1048576' } }
+  ]) {
+    const sent = value('sort_range', args);
+    const request = await receive(socket);
+    const target = { ...args.target, column: args.column.toUpperCase(), direction: args.direction,
+      hasHeader: args.hasHeader ?? false };
+    assert.deepEqual(request, { type: 'request', requestId: request.requestId, action: 'sort_range', target });
+    const result = { applied: true, ...target };
+    respond(socket, request, result);
+    assert.deepEqual(await sent, result);
+  }
+  const { activity } = await value('get_activity');
+  assert.deepEqual(activity.slice(0, 3).map(event => event.status), ['completed', 'completed', 'unconfirmed']);
+  assert.ok(activity.every(event => event.action === 'sort_range' && !event.target));
 });
 
 test('write success requires explicit confirmation from the editor', async t => {

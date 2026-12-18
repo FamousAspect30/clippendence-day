@@ -83,7 +83,7 @@
         <h2>Before you start</h2>
         <p>Use ONLYOFFICE Desktop Editors 10, an assistant or agent that supports local MCP servers over stdio, and <a href="https://nodejs.org/en/download">Node.js 22 or newer</a> on the same computer. Run <code>node --version</code> in {{SHELL}} to check.</p>
         <p>{{SETUP}} Open ONLYOFFICE once before testing file exports.</p>
-        <p><strong>Sharing lets assistants edit files directly.</strong> ONLYOFFICE applies edits without prompting you for each change. By default, you choose which files to share. A remembered pairing connects every copy of this server with the same user account, state folder and discovery port, including clients started later. Configure only clients you trust.</p>
+        <p><strong>Remembered pairings share all supported open files by default.</strong> This includes files you open later. ONLYOFFICE applies edits without prompting you for each change. Every copy of this server with the same user account, state folder and discovery port can connect, including clients started later. Configure only clients you trust.</p>
         <p>{{EXTRACT}} Keep the extracted files together in a permanent folder. Open <strong>INSTALL.html</strong> there so this guide can calculate your server path.</p>
         <p>Already installed an earlier version? <a href="#remove">Follow the upgrade steps</a> first.</p>
       </section>
@@ -135,12 +135,12 @@ codex mcp get clippendence-day</pre>
         <div class="prompt" id="pairPrompt">Call get_pairing_code on clippendence-day and show me just the code.</div>
         <button data-source="pairPrompt">Copy request</button>
         <ol>
-          <li>Return to the paperclip sidebar. Replace the suggested name with <strong>Test draft</strong> for this exercise. The label helps your assistant identify the file.</li>
+          <li>Close any files you want to keep private. Return to the paperclip sidebar. Replace the suggested name with <strong>Test draft</strong> for this exercise. The label helps your assistant identify the file.</li>
           <li>Leave <strong>Remember this computer</strong> checked. Paste the code into <strong>Pairing code</strong> and choose <strong>Pair and share</strong>. Each code works once and expires in five minutes.</li>
         </ol>
         <p class="check">Look for a green connection indicator in the sidebar.</p>
         <p>Remembering a pairing requires local storage and Web Crypto. If either is unavailable or you clear the checkbox, only the client that issued this code connects to this file. Use a fresh code for each file and after restarting the server.</p>
-        <p>Connected clients can read your selection, including hidden cells inside a selected range, and write to editable files. In a spreadsheet, a client can target cells outside the selection. Your model provider may receive tool results. Choose <strong>Stop sharing</strong> before working with sensitive content.</p>
+        <p>Connected clients can read your selection, read any range in a shared workbook including hidden cells, and list field names and types in shared documents and PDFs. Read-only mode blocks edits but permits these reads. Your model provider may receive tool results. Choose <strong>Pause all sharing</strong> before opening sensitive files.</p>
       </section>
       <section>
         <h2>Create a file through MCP</h2>
@@ -148,7 +148,7 @@ codex mcp get clippendence-day</pre>
         <p>Clients using the same profile and workspace can access these outputs without pairing. Stopping live sharing does not revoke that access. Keep the local profile private. Use <code>edit_file</code> on closed outputs with the latest revision. Use live tools on shared open files and save them as usual.</p>
         <p>Saved answers in managed PDF forms are available to clients with access to the same workspace, even with live sharing paused. Earlier responses can remain in recovery copies.</p>
         <p>Timed GIF, WebP, MP4 and WebM exports use the local ONLYOFFICE converter and a separate FFmpeg installation. Set <code>CLIPPENDENCE_FFMPEG</code> to the absolute executable path in the MCP server environment. Restart the client and check <code>list_file_formats</code>.</p>
-        <p>For a live spreadsheet, use <code>insert_columns</code> or <code>set_hyperlink</code> to insert columns or add clickable links. Optional <code>read_range</code> access includes hidden cells. Enable it in that file’s sidebar only when needed.</p>
+        <p>For a live spreadsheet, use <code>read_range</code> to read up to 1,000 cells per request without moving your selection. Use <code>sort_range</code> to sort rows, <code>insert_columns</code> to insert columns and <code>set_hyperlink</code> to add clickable links.</p>
       </section>
       <section id="test">
         <h2><span>4</span> Test two files</h2>
@@ -157,11 +157,11 @@ codex mcp get clippendence-day</pre>
         <button data-source="testPrompt">Copy request</button>
         <p class="check">The document should immediately show “The launch is Friday.” in the same bold style. Check the sidebar for the edit status.</p>
         <p>Use <strong>Undo</strong> to reverse an edit. Save in ONLYOFFICE as usual.</p>
-        <p>Leave Test draft open. Create a blank spreadsheet, enter <strong>42</strong> in A1 and make that cell bold. Select A1. Open the paperclip sidebar, name the file <strong>Test sheet</strong> and click <strong>Share this file</strong>. In the same chat, try this request.</p>
-        <div class="prompt" id="secondPrompt">Call list_documents and show the shared file labels. Read the selection in Test sheet. If A1 contains 42, use write_text to change it to 43. Read A1 again and report the result.</div>
+        <p>Leave Test draft open. Create a blank spreadsheet, enter <strong>42</strong> in A1 and make that cell bold. Select B1 and leave it selected. With a remembered pairing the new spreadsheet connects automatically. For this test, keep only one spreadsheet open. In the same chat, try this request.</p>
+        <div class="prompt" id="secondPrompt">Call list_documents and show the shared file labels. If exactly one spreadsheet is open, use read_selection to identify its active sheet. Use read_range to read A1. If A1 contains 42, use write_text targeting A1 to change it to 43. Read A1 again and confirm B1 is still selected.</div>
         <button data-source="secondPrompt">Copy request</button>
         <p class="check">With a remembered pairing, both files should appear without a second code. A1 should now show 43 in bold.</p>
-        <p>To test another configured client, open it and wait a few seconds. Ask it to call <code>list_documents</code> and read A1 in Test sheet. Each client uses its own document IDs.</p>
+        <p>To test another configured client, open it and wait a few seconds. Ask it to call <code>list_documents</code> and read A1 in the same spreadsheet. Each client uses its own document IDs.</p>
         <details>
           <summary>How direct edits work</summary>
           <p><code>write_text</code> takes a document <code>id</code> and plain <code>text</code> of up to 8,000 characters. It uses the current cursor or selection and preserves the destination’s formatting. Viewer mode is read-only.</p>
@@ -169,21 +169,21 @@ codex mcp get clippendence-day</pre>
           <p>For spreadsheets, separate columns with tabs and rows with newlines. Each cell keeps its own style. Send plain numbers to formatted cells. The plugin rejects values beginning with <code>=</code>.</p>
           <p>A block of up to 1,000 values starts at the top left of the selection and can overwrite existing cells. To keep working elsewhere, ask the assistant to specify a sheet and a starting cell, such as <code>"target": {"sheet": "Sheet1", "address": "B2"}</code>. You can also specify a range like <code>B2:C4</code> if its dimensions match the block exactly.</p>
         </details>
-        <p>For a form, enable <strong>Share form field names and types</strong> before requesting <code>list_form_fields</code>. The field list excludes answers. The separate selection tool can read highlighted answers.</p>
+        <p>Use <code>list_form_fields</code> for a shared document or PDF. The field list excludes answers. The separate selection tool can read highlighted answers.</p>
       </section>
       <section id="sharing">
         <h2>Sharing controls</h2>
         <p>Choose a mode for all supported files in this ONLYOFFICE profile. The background plugin keeps running when you collapse the sidebar. Assistants can still read and edit shared files.</p>
         <dl>
-          <dt>Manual · default</dt>
-          <dd>Choose <strong>Share this file</strong> in each additional file. The sidebar suggests a filename where available. You can edit it.</dd>
-          <dt>Automatic · opt-in</dt>
-          <dd>Allow direct edits in all open and newly opened editable files when the editor supplies a name. If a file has no detected name, give it a label and share it manually.</dd>
+          <dt>Automatic · default</dt>
+          <dd>Connect all supported files already open and those opened later. The plugin generates a label when a filename is unavailable.</dd>
+          <dt>Manual</dt>
+          <dd>Choose <strong>Share this file</strong> for each file you want to share.</dd>
           <dt>Private</dt>
           <dd>Keep sharing off until you change modes.</dd>
         </dl>
         <p>Use <strong>Pause all sharing</strong> to take a break and <strong>Resume sharing</strong> to continue. Use <strong>Stop sharing</strong> to disconnect one open file.</p>
-        <p><strong>Exclude this file</strong> matches the editor type and filename. Two files with the same name in separate folders can both be excluded. Check the exclusion again after renaming a file.</p>
+        <p><strong>Exclude this file</strong> requires a detected filename and matches the editor type and filename. Two files with the same name in separate folders can both be excluded. Check the exclusion again after renaming a file. For unnamed files use <strong>Stop sharing</strong>.</p>
       </section>
       <section id="clients">
         <h2>Clients and devices</h2>
@@ -215,7 +215,7 @@ codex mcp get clippendence-day</pre>
         <h2>Update or remove</h2>
         <p>Save your work and stop sharing open files. When uninstalling, use <strong>Forget this computer</strong> first if you have a remembered pairing. In <strong>Plugins → Plugin Manager → Installed</strong>, select <strong>Remove</strong> on the Clippendence Day card.</p>
         <p>To update, stop the server in each client, replace the server file and <a href="#install">install and enable the new plugin</a>. Restart ONLYOFFICE and all MCP clients to load the update. Keep the existing MCP settings if the server path stays the same. Use <code>write_text</code> in prompts that previously requested suggestions.</p>
-        <p>Pairings from 0.2 and 0.3 keep their keys, pause state and file exclusions. <strong>Automatic</strong> returns to <strong>Manual</strong> on upgrade because sharing now allows direct edits. Enable automatic sharing again only if you want clients to edit all eligible files. <strong>Private</strong> stays private. Version 0.1 requires a new code.</p>
+        <p><strong>Upgrading to 0.12.0 from 0.4–0.11 moves remembered Manual profiles to Automatic.</strong> To keep per-file control, pause sharing before upgrading and choose <strong>Manual</strong> before resuming. Pauses, exclusions and Private mode remain in effect. Review-only pairings from 0.2 and 0.3 start in Manual unless set to Private. Version 0.1 requires a new code.</p>
         <p>To uninstall, remove the server in each client’s MCP settings. If you registered it with the Codex CLI, run <code>codex mcp remove clippendence-day</code> in {{SHELL}}. Once all copies stop, remove the extracted files and any server state you no longer need. The default state folder is <code>{{STATE}}</code>. Keep pairing keys private.</p>
       </section>
       <footer>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 // Creative inputs. Each cue is used by more than one editor family.
 const brief = [
   ["The brief",3,"Open on the title","This ad needed a shot list.","Put the title on navy. Cut to the empty shot list on the last word.","One slate clap, then a dry bass pulse.","Start as if you’re telling a friend what happened."],
-  ["The handoff",5,"Show the share button","With Clippendence Day, I shared one ONLYOFFICE sheet with my AI assistant.","Show the paired sidebar. Click “Share this file” on the production workbook. Leave automatic sharing off.","Use the actual click. Add a quiet second beat.","Land the product name clearly. Keep the rest conversational."],
+  ["The handoff",5,"Show the connection","I paired Clippendence Day once. My AI assistant found the new workbook.","Open the production workbook. Show its name and the connected client in the paired sidebar.","Add a quiet beat as the connection appears.","Land the product name clearly. Keep the rest conversational."],
   ["The request",4,"Hold on cell F2","I asked for eight shots. Watch my cursor.","Show the request as an overlay. Keep F2 selected and park the mouse there before the write.","Two short taps. Stop all typing after the prompt.","Slow down on “watch” and let the viewer find F2."],
   ["The reveal",3,"Fill the shot list","There’s the list. Hang on.","Hold the same crop. Show all 24 values arriving in one write. Keep the coral band on row six.","One low tick when the values appear. Cut the music.","Let “Hang on” sound like a genuine discovery."],
   ["The instruction",3,"Zoom into shot five","“Zoom into shot five.”","Push into C6 as the narrator reads it. End on the word “five” at twice the starting scale.","A short rising whirr stops on “five.”","Read the cell out loud, deadpan. Pause at the end."],
@@ -43,7 +43,7 @@ function sheets() {
         ...rows.map((r,i)=>[null,null,null,null,null,i===0?'Rolling':null])]},
     {name:'Setup',widths:[22,94],wrap:true,rowStyles:[head,...Array.from({length:7},(_,i)=>({row:i+2,verticalAlign:'center',height:42}))],
       rows:[['Recording','30 seconds at 30 fps, 16:9'],
-        ['Prepare','Use a fresh copy. Pair with a trusted MCP client and share just this workbook in ONLYOFFICE.'],
+        ['Prepare','Close other files. Pair with a trusted MCP client and open a fresh copy of this workbook in ONLYOFFICE.'],
         ['Read','Select Outline!A2:E9. Have the assistant read the eight rows. Use columns A, B and E for shot, start and camera move.'],
         ['Frame','On Take, select F2 and park the mouse there. Keep the empty range A2:C9 visible. Start recording.'],
         ['Prompt',prompt],['Capture','Request one write_text call targeting Take!A2:C9. Record the real edit, then cut to C6 and C7 for the two zooms.'],
@@ -120,16 +120,16 @@ function frame(s,shots) {
   }
   if(s.i===2){
     box('Pairing',66,125,578,110,'Pair once',62,navy);
-    box('Sharing',66,241,600,103,'Share one',56,red);
+    box('Sharing',66,241,600,103,'Open a',56,red);
     box('File',66,338,630,105,'workbook',56,red);
-    box('Context',68,532,598,114,'I choose what my assistant can edit.',26,gray,undefined,false);
+    box('Context',68,532,598,114,'My assistant connects automatically.',26,gray,undefined,false);
     block('Panel',707,90,494,532,sky);
     block('Sidebar title',707,90,494,126,navy);
     box('App',793,124,399,62,brand,23,paper);
     box('Setting',742,257,405,54,'File sharing',20,gray,undefined,false);
-    box('Mode',740,309,407,78,'Manual',35,navy);
+    box('Mode',740,309,407,78,'Automatic',35,navy);
     box('Workbook',740,394,421,57,sheetName,21,navy,undefined,false);
-    box('Share',744,485,418,77,'Share this file',23,paper,red,true,'center');
+    box('Share',744,485,418,77,'Stop sharing',23,paper,red,true,'center');
   }
   if([3,4,7].includes(s.i)){
     const empty=s.i===3;

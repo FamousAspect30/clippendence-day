@@ -27,8 +27,8 @@ async function doctor(demo) {
   else if (flags.encoderInstalled === false) display('Optional FFmpeg executable missing. For animation and video exports, set CLIPPENDENCE_FFMPEG to its absolute path.');
   else display('Media export support was not reported.');
   if (flags.practiceFile) display('Practice file  '+flags.practiceFile+
-    '\nOpen Plugins → Background plugins → Clippendence Day. Ask your assistant for a pairing code.\n'+
-    'Pair and share the practice workbook, then ask “Change Practice B2 to Ready.”');
+    '\nOpen Plugins → Background plugins → Clippendence Day. Pair once if prompted.\n'+
+    'With the practice workbook connected, ask “Change Practice B2 to Ready.”');
 }
 async function install(action,options) {
   const result=await changeInstallation(source,action,options);
@@ -65,7 +65,7 @@ async function wizard() {
     const {desktop}=discoverOffice(process.platform,homedir(),process.env);
     display(desktop?'Found ONLYOFFICE Desktop Editors.':'Install ONLYOFFICE Desktop Editors before the first live edit.');
     display('Close the editors and clients before setup. Existing settings are backed up.\n'+
-      'Selected clients can access managed files and edit files you share. Your model may receive their contents.');
+      'Remembered pairings automatically connect all open and future supported files. Clients can edit them, read any spreadsheet range including hidden cells and access managed files. Your model may receive their contents.');
     const clients=await discoverClients();
     clients.forEach((c,i)=>display((i+1)+'  '+c.name+(c.error?' (check configuration)':c.managed?' (connected)':c.configured?' (manual entry)':c.detected?' (detected)':'')));
     const answer=await ask('Enter client numbers separated by spaces, or press Enter to keep existing choices.');
@@ -102,9 +102,13 @@ async function main() {
     const customPath=setting('--custom');
     const clients=setting('--clients')?.split(',') || [];
     if(customPath) clients.push('custom');
-    return install('install',{clients,customPath,automatic:args.includes('--auto')?true:args.includes('--manual')?false:undefined});
+    const approveCodexTools = args.includes('--approve-codex-tools') ? true :
+      args.includes('--reset-codex-approvals') ? false : undefined;
+    if (approveCodexTools !== undefined && !clients.includes('codex')) throw Error('Specify --clients codex for Codex approval settings.');
+    if (args.includes('--approve-codex-tools') && args.includes('--reset-codex-approvals')) throw Error('Choose one approval setting.');
+    return install('install',{clients,customPath,approveCodexTools,automatic:args.includes('--auto')?true:args.includes('--manual')?false:undefined});
   }
-  throw Error('Use list, install [--clients ids] [--custom file.json] [--auto|--manual], doctor [--demo], check, rollback or uninstall.');
+  throw Error('Use list, install [--clients ids] [--approve-codex-tools|--reset-codex-approvals] [--custom file.json] [--auto|--manual], doctor [--demo], check, rollback or uninstall.');
 }
 try { await main(); }
 catch (error) { console.error('Clippendence Day setup stopped. '+error.message); process.exitCode=1; }

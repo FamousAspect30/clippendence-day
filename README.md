@@ -7,9 +7,13 @@
 
 Published by **FamousAspect, LLC** · [Website](https://famousaspect.com/) · [X](https://x.com/famousaspect) · [LinkedIn](https://www.linkedin.com/in/famousaspect/)
 
-Clippendence Day 0.10.0 connects ONLYOFFICE Desktop Editors to local assistants that support MCP over stdio. Pair once, then choose which files to share. An assistant can read selected cells in a spreadsheet and write a summary straight into a slide, using the text box’s existing formatting.
+Clippendence Day 0.13.0 connects ONLYOFFICE Desktop Editors to local assistants that support MCP over stdio. Pair once with **Remember this computer** and your assistants can work across open documents, spreadsheets, presentations and PDFs. New files connect as you open them.
 
-**Sharing an editable file allows direct edits without a per-edit prompt in ONLYOFFICE.** A remembered pairing connects every copy of this server under the same user account, state folder and discovery port, including clients started later. Enable the server only in clients you trust. File sharing defaults to **Manual**.
+**Automatic sharing is the default for remembered pairings.** Connected clients can read any spreadsheet range, including hidden cells, and edit shared files without a per-edit prompt. This includes clients started later under the same user account, state folder and discovery port. Enable the server only in clients you trust. [Control sharing](#control-sharing) · [Upgrading from Manual](#update-or-remove)
+
+## Spreadsheet formulas
+
+Ask “Fill Q2 through Q51 with a formula that totals each adventure’s upgrades.” Use [write_formula](AUTHORING.md#live-formulas) for native formulas and relative fill. Codex users can [opt into standing approval for this server](guide/setup.md#codex-tool-approvals).
 
 ## Fillable PDFs and timed slide exports
 
@@ -19,7 +23,7 @@ PDF forms use standard interactive controls. Clients with access to this managed
 
 ## Sidebar and help
 
-[Start with one file](guide/sidebar.md) · [Setup and diagnostics](guide/setup.md) · [Contributing](CONTRIBUTING.md) · [0.10 performance review](guide/performance-0.10.md)
+[Using the sidebar](guide/sidebar.md) · [Setup and diagnostics](guide/setup.md) · [Contributing](CONTRIBUTING.md) · [0.10 performance review](guide/performance-0.10.md)
 
 The desktop sidebar follows the editor theme and supports English, Spanish, French, German, Portuguese, Japanese and Simplified Chinese. Expand **Recent activity** to review requests and use **Check connection** to troubleshoot pairing. This build targets Desktop Editors 10 and newer. Web editors are outside this release.
 
@@ -54,10 +58,10 @@ Every configured client with this profile and workspace can read and edit these 
 | Open file | What the assistant can read |
 | --- | --- |
 | Document | Selected text, up to 32,000 characters |
-| Spreadsheet | Sheet name, A1 address and displayed values for a single rectangular selection up to 1,000 cells and 32,000 serialized characters, including hidden cells |
+| Spreadsheet | Sheet name, A1 address and displayed values for the selection or any requested rectangle, including hidden cells. Up to 1,000 cells and 32,000 serialized characters per call |
 | Presentation | Text highlighted inside a slide text box |
 | PDF | Selected text on a page with a selectable text layer |
-| Document or PDF form | Names and types of up to 100 fields plus the total count, when you enable field sharing |
+| Document or PDF form | Names and types of up to 100 fields plus the total count |
 | Visio drawing, stencil or template | Saved page or master names and text labels from one file selected at startup |
 
 ## Write directly in a shared file
@@ -82,7 +86,9 @@ For example, this call fills four cells in *Budget*. Replace the sample ID with 
 
 The sidebar reports the edit and the tool returns `applied: true` on success. If the connection drops or the request times out, check the destination before retrying. Use **Undo** in ONLYOFFICE to reverse an edit and save the file as usual.
 
-For live workbooks, `insert_columns` inserts whole columns and `set_hyperlink` sets a native web link. Reading beyond the selection via `read_range` requires enabling range sharing for that workbook, including hidden cells. This resets on disconnect.
+In a shared workbook, select all the columns that belong together and ask “Sort my selection by column C, highest to lowest.” The `sort_range` tool invokes ONLYOFFICE’s native sort. Specify a header if the selection includes one. For example, select A2:C51 to sort a list of titles, links and counts together while leaving the header and columns D onward alone. See [sorting live rows](AUTHORING.md#sort-live-rows).
+
+For live workbooks, `insert_columns` inserts whole columns and `set_hyperlink` sets a native web link. Use `read_range` to read a rectangle anywhere in a shared workbook, even in read-only mode. No extra checkbox is required.
 
 ## Build from source
 
@@ -137,26 +143,26 @@ The server checks system and user application folders on Windows and macOS. Linu
 
 If needed, set absolute paths in your MCP client’s server environment. Set `CLIPPENDENCE_EDITOR` to the Desktop Editors executable, `CLIPPENDENCE_X2T` to the converter executable, and `CLIPPENDENCE_ALL_FONTS` to its `AllFonts.js` file. Each override takes precedence over discovery. Remove invalid overrides before retrying and restart the server.
 
-## Pair once and share another file
+## Pair once and connect open files
 
 1. In a sample file, select text or cells. Open the paperclip sidebar and click **Preview selection** to check the selection locally.
 2. Ask any configured assistant to call `get_pairing_code`. Use the code within five minutes. It works once.
-3. Check the suggested filename in the sidebar. You can edit the label or supply one if the editor has no name available. Leave **Remember this computer** checked, paste the code and choose **Pair and share**.
-4. Open a second file, click the paperclip and choose **Share this file**. After a few seconds, ask any configured assistant to call `list_documents`. Both files should appear with separate IDs, even if their labels match. Each client has its own IDs. Ask it to call `read_selection` using the ID from its own list.
+3. Close any files you want to keep private. Check the suggested label in the sidebar, leave **Remember this computer** checked, paste the code and choose **Pair and share**.
+4. Open a second file. After a few seconds, ask any configured assistant to call `list_documents`. Both files should appear with separate IDs, even if their labels match. Each client has its own IDs. Ask it to call `read_selection` using the ID from its own list.
 
 **Remember this computer** requires local storage and Web Crypto in the editor. If either is unavailable, or you leave the box unchecked, only the client that issued the code can access that file. Use a new code for each file. The one-time connection ends when that file or its server closes.
 
 ## Control sharing
 
-The sharing mode applies across the ONLYOFFICE profile. A remembered pairing lets the plugin reconnect after a restart. Choose which files the assistant can access separately.
+The sharing mode applies across the ONLYOFFICE profile. A remembered pairing lets the plugin reconnect after a restart.
 
 | Mode | What happens |
 | --- | --- |
-| **Manual** (default) | Click **Share this file** in each additional file you want to share. |
-| **Automatic** (opt-in) | Share supported files already open and those you open later, provided the editor supplies a filename. Give unnamed files a label and share them manually. |
+| **Automatic** (default) | Share supported files already open and those you open later. The plugin generates labels for unnamed files. |
+| **Manual** | Choose **Share this file** for individual files. |
 | **Private** | Keep sharing off across files until you change modes. |
 
-Use **Stop sharing** for one open file. **Exclude this file** matches by editor type and filename, so two files with the same name in different folders can both be excluded. Check the exclusion after renaming a file. Use **Pause all sharing** before working with sensitive content and **Resume sharing** when ready.
+Use **Stop sharing** for one open file, including an unnamed file. **Exclude this file** requires a detected filename and matches by editor type and filename, so two files with the same name in different folders can both be excluded. Check the exclusion after renaming a file. Use **Pause all sharing** before opening sensitive content and **Resume sharing** when ready.
 
 ### Clients and devices
 
@@ -166,13 +172,13 @@ Open **Manage devices** to review pairings. Choose **Forget this computer** to r
 
 ## Try two files together
 
-Share a spreadsheet as *Budget* and a presentation as *Briefing*. Select a small table with headings in *Budget*. In *Briefing*, highlight placeholder text inside a slide text box. Ask your assistant to try the following.
+Open a spreadsheet named *Budget* and a presentation named *Briefing*. Select a small table with headings in *Budget*. In *Briefing*, highlight placeholder text inside a slide text box. Ask your assistant to try the following.
 
 > Read my selection in Budget. Summarize the figures in one sentence and use write_text to replace the selected text in Briefing.
 
 The summary should appear directly in *Briefing* with the text box’s existing style.
 
-For forms, enable **Share form field names and types** in that file and ask for `list_form_fields`. The field list excludes field values. Any text you select is independently accessible through `read_selection`.
+For a shared document or PDF form, ask for `list_form_fields`. The field list excludes field values. Any text you select is independently accessible through `read_selection`.
 
 ## Read a saved diagram
 
@@ -187,7 +193,7 @@ The server reads that local file each time the tool runs. Supported extensions a
 
 ## Access
 
-While a file is shared, every connected client can see its label and editor type. Each can request the **current** selection as you move around the file, including hidden cells inside a selected range. Clients can edit shared files, including spreadsheet cells outside the selection when they specify a target. Your model provider may receive tool results. Collapsing the sidebar leaves the background plugin running. Stop sharing or pause before working with sensitive content.
+While a file is shared, every connected client can see its label and editor type and request your current selection. In a spreadsheet, clients can read and target cells beyond the selection, including hidden cells. Read-only access blocks edits but allows these reads. Your model provider may receive tool results. Collapsing the sidebar leaves the background plugin running. Pause sharing before opening sensitive files.
 
 The bridge uses the loopback interface (`127.0.0.1`). Each MCP server process has its own port. Discovery uses port `43218` by default. If that port conflicts with another service, configure `CLIPPENDENCE_DISCOVERY_PORT` consistently across the clients you want to connect. Restart their servers and pair again so the plugin learns the new port.
 
@@ -197,7 +203,7 @@ Keep the pairing keys private. The plugin stores remembered settings in your loc
 
 Save your work and stop sharing. To upgrade, stop the server in each client, replace the server file, remove the old plugin in **Plugin Manager → Installed**, then install and enable the new plugin. Restart ONLYOFFICE and your MCP clients to load both halves of the update. Keep their existing settings if the path stays the same. Update older prompts and integrations to use `write_text`. The old `propose_text` tool has been removed.
 
-Pairings from 0.2 and 0.3 retain their keys, pause state and exclusions. **Automatic** returns to **Manual** on upgrade because sharing now permits direct edits. Turn automatic sharing back on only if you want clients to edit all eligible files. **Private** stays private. Version 0.1 requires a new code.
+**Upgrading to 0.12.0 from 0.4–0.11 changes remembered Manual profiles to Automatic.** To keep individual file control, pause all sharing before upgrading, then choose **Manual** before resuming. **Private**, pauses and exclusions remain in effect. Review-only pairings from 0.2 and 0.3 start in Manual unless set to Private. Version 0.1 requires a new code.
 
 To uninstall, first choose **Forget this computer** while the server is available. Remove the plugin in **Plugin Manager → Installed**, then remove the server registration in each client. After the servers stop, remove the extracted files and any Clippendence Day state you no longer need.
 
@@ -219,7 +225,7 @@ try { npm.cmd test } finally { Remove-Item Env:CLIPPENDENCE_TEST_SERVER }
 | `test/server.test.mjs` | Tool discovery, validation, pairing, concurrent requests, document isolation, error handling, disconnects and reconnects |
 | `test/trust.test.mjs` | Remembered pairings, restarts, concurrent sessions, discovery, proof verification, replay rejection and device revocation |
 | `test/deadlines.test.mjs` | Code expiration, idle sockets, stalled requests and late replies using a virtual clock |
-| `test/panel.test.mjs` | Packaged sidebar, automatic connections across clients, all four editors, form permissions, selection limits, direct edits and a sheet-to-slide workflow |
+| `test/panel.test.mjs` | Packaged sidebar, automatic connections across clients, all four editors, form fields, selection limits, direct edits and a sheet-to-slide workflow |
 | `test/editor.test.mjs` | Mixed cell formats, block sizes, smart text replacement, slide titles and interrupted edits |
 | `test/diagram.test.mjs` | Optional diagram tool, six Visio formats, file changes, malformed input and size limits |
 

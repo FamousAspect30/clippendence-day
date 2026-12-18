@@ -24,6 +24,20 @@ async function seed(opts, id, value) {
   return path;
 }
 
+test('Codex standing approval is scoped, opt-in, retained on upgrade and reversible', async t => {
+  const opts = await fixture(t);
+  const path = await seed(opts,'codex','approval_policy = "on-request"\n');
+  const config = async () => toml(await text(path));
+  await configureClient('codex',{...opts,...launch,approveCodexTools:true});
+  assert.equal((await config()).mcp_servers[key].default_tools_approval_mode,'approve');
+  await configureClient('codex',{...opts,...launch,args:['new.mjs']});
+  assert.equal((await config()).mcp_servers[key].default_tools_approval_mode,'approve');
+  await configureClient('codex',{...opts,...launch,approveCodexTools:false});
+  assert.equal((await config()).mcp_servers[key].default_tools_approval_mode,undefined);
+  await removeClient('codex',opts);
+  assert.equal(await text(path),'approval_policy = "on-request"\n');
+});
+
 test('client locations use profile-specific directories on all three desktop platforms', () => {
   const paths = options => Object.fromEntries(clientLocations(options).map(c => [c.id, c.path]));
   const windows = paths({ home: 'C:\\Users\\Me', platform: 'win32', env: { APPDATA: 'D:\\Profile' } });

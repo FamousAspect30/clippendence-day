@@ -9,7 +9,7 @@ window.clipPanelView = (() => {
   const actionNames = {
     read_selection: "Read selection", list_form_fields: "Read field names",
     read_range: "Read range", set_hyperlink: "Set hyperlink",
-    insert_columns: "Insert columns", write_text: "Write text"
+    write_formula: "Write formula", insert_columns: "Insert columns", sort_range: "Sort range", write_text: "Write text"
   };
   function record(client, action, ok) {
     if (!Object.hasOwn(actionNames, action)) return;
@@ -51,10 +51,12 @@ window.clipPanelView = (() => {
 
   function describeAccess(editor, readOnly) {
     const read = editor === "cell"
-      ? "Clients can read the selected range, including hidden cells. Other ranges require the checkbox below."
+      ? "Clients can read any range, including hidden cells."
+      : editor === "word" || editor === "pdf"
+      ? "Clients can read selected text and list form field names and types."
       : "Clients can read selected text.";
     const write = editor === "cell"
-      ? "They can write cells, insert columns and add hyperlinks."
+      ? "They can write cells, sort ranges, insert columns and add hyperlinks."
       : "They can replace selected text or insert text at the cursor.";
     const permissions = readOnly
       ? t("This file is read-only.")

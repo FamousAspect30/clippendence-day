@@ -32,8 +32,9 @@ export function clientSnippet(id, launch) {
 }
 
 // This fingerprint detects manual edits. It is not an authentication mechanism.
-function owned(id, launch) {
+function owned(id, launch, approvalMode) {
   const base = definition(id, launch);
+  if (id === 'codex' && approvalMode === 'approve') base.default_tools_approval_mode = approvalMode;
   const digest = createHash('sha256').update(JSON.stringify([id, base])).digest('hex');
   return { ...base, env: { [marker]: digest } };
 }
@@ -41,7 +42,7 @@ function owned(id, launch) {
 function sameEntry(id, entry) {
   if (!entry) return false;
   try {
-    const expected = owned(id, entry);
+    const expected = owned(id, entry, entry.default_tools_approval_mode);
     return Object.keys(entry).length === Object.keys(expected).length &&
       Object.keys(expected).every(k => Object.hasOwn(entry, k) &&
         JSON.stringify(entry[k]) === JSON.stringify(expected[k]));
@@ -119,7 +120,8 @@ export function clientConfig(id, original) {
     configured, managed,
     edit(launch) {
       if (configured && !managed) throw conflict();
-      const next = launch && owned(id, launch);
+      const mode = launch?.approveCodexTools ?? (entry?.default_tools_approval_mode === 'approve');
+      const next = launch && owned(id, launch, mode ? 'approve' : undefined);
       if (!next && !configured) return original;
       if (next && managed && next.env[marker] === entry.env[marker]) return original;
       let updated;

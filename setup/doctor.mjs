@@ -116,7 +116,7 @@ export async function openPracticeFile(call) {
     ['Clippendence Day', 'Your first live edit'],
     ['Connection status', initial],
     ['1   Enable the sidebar', 'Choose Plugins → Background plugins → Clippendence Day. Open the paperclip.'],
-    ['2   Pair this computer', 'Ask your assistant for a Clippendence Day pairing code. Paste it in the sidebar and choose Pair and share. If already paired, choose Share this file.'],
+    ['2   Pair this computer', 'If prompted, ask for a pairing code and choose Pair and share. A remembered pairing connects files automatically unless you choose Manual or Private.'],
     ['3   Try this prompt', 'In the shared workbook "' + name + '", set B2 on Practice to Ready. Keep the cell formatting.'],
     ['4   Check B2', 'Watch Waiting change to Ready. Choose Undo to reverse the edit.'],
     ['5   Finish', 'Choose Stop sharing in the sidebar. Closing the sidebar alone leaves sharing enabled.']

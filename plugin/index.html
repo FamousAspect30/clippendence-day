@@ -30,8 +30,6 @@
       <h2 id="file"></h2>
       <p><strong>Clients</strong> · <span id="clients"></span></p>
       <p id="access"></p>
-      <label id="fields" class="check" hidden><input type="checkbox" id="allowFields"> Share form field names and types</label>
-      <label id="ranges" class="check" hidden><input type="checkbox" id="allowRanges" autocomplete="off"> Share any range in this workbook, including hidden cells</label>
     </section>
     <label class="check" id="accessControl"><input id="readOnly" type="checkbox"> Limit this open file to reading</label>
     <section id="unshared">
@@ -51,7 +49,7 @@
         <input id="code" required type="password" autocomplete="off" spellcheck="false" placeholder="Paste code" aria-describedby="codeHelp">
         <p id="codeHelp">Ask your MCP client for a Clippendence Day code. Use it once within five minutes.</p>
         <label class="check"><input id="remember" type="checkbox" disabled aria-describedby="pairScope"> Remember this computer</label>
-        <p id="pairScope">Remembering connects all local MCP clients using this pairing, including clients started later. Leave unchecked to share only with the client that issued the code.</p>
+        <p id="pairScope">Remembering connects open and future files to all local MCP clients using this pairing. Leave unchecked to share only this file with the client that issued the code.</p>
         <p id="storageNotice" hidden>Local storage is unavailable. You can still connect just this file.</p>
         <button id="connect" disabled>Pair and share</button>
         <details id="devicePreferences">
@@ -82,8 +80,8 @@
       <summary>Settings</summary>
       <label for="mode">Sharing on this computer</label>
       <select id="mode" aria-describedby="policy">
+        <option value="automatic">Automatic · all open files</option>
         <option value="manual">Manual</option>
-        <option value="automatic">Automatic · all named files</option>
         <option value="private">Private</option>
       </select>
       <p id="policy"></p>

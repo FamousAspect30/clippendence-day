@@ -64,11 +64,12 @@ window.clipEditor = (() => {
   function sheetCommand() {
     const { action, target, values } = Asc.scope.clipWrite;
     const fail = error => JSON.stringify({ error });
-    const sheet = target ? Api.GetSheet(target.sheet) : Api.GetActiveSheet();
-    if (!sheet || (target && sheet.GetName() !== target.sheet)) return fail("Sheet not found.");
+    const explicit = target && (action !== "sort_range" || target.sheet !== undefined);
+    const sheet = explicit ? Api.GetSheet(target.sheet) : Api.GetActiveSheet();
+    if (!sheet || (explicit && sheet.GetName() !== target.sheet)) return fail("Sheet not found.");
 
     let address;
-    if (target) {
+    if (explicit) {
       address = target.address;
     } else {
       const selection = sheet.GetSelection();
@@ -121,19 +122,115 @@ window.clipEditor = (() => {
     const refs = String(address).split(":");
     const start = cell(refs[0]);
     if (!start || refs.length > 2) return fail("Use a single A1 cell or rectangle.");
-    if (action === "read_range") {
+    if (action === "sort_range") {
+      if (sheet.GetName() !== Api.GetActiveSheet().GetName()) return fail("Open the worksheet to sort it.");
+      const { column, direction, hasHeader } = target;
+      const end = refs.length === 2 && cell(refs[1]);
+      const first = start.row + Number(hasHeader);
+      const rows = end && end.row - first + 1;
+      const width = end && end.col - start.col + 1;
+      if (!end || end.row > 1048576 || end.col > 16384 || width < 1 || rows < 2 ||
+          width * (end.row - start.row + 1) > 1000) {
+        return fail("Sort one range of up to 1,000 cells with at least two data rows.");
+      }
+      const key = cell(column + "1").col;
+      if (key < start.col || key > end.col) return fail("The sort column must be inside the range.");
+
+      // Exclude the header from the native operation itself. Never copy displayed
+      // text back into cells or ask the editor to guess the table boundaries.
+      const last = a1(end.row, end.col);
+      const data = sheet.GetRange(a1(first, start.col) + ":" + last);
+      const keys = sheet.GetRange(a1(first, key) + ":" + a1(end.row, key));
+      if (!data || !keys || data.GetRowsCount() !== rows || data.GetColumnsCount() !== width ||
+          keys.GetRowsCount() !== rows || keys.GetColumnsCount() !== 1) return fail("Cannot resolve the target cells.");
+      if (typeof data.SetSort !== "function" || typeof data.GetHyperlinks !== "function" ||
+          typeof keys.GetValue !== "function" || typeof keys.GetRows !== "function") {
+        return fail("This version of ONLYOFFICE cannot sort ranges.");
+      }
+      // Native sorting skips hidden rows and leaves multi-cell links anchored.
+      const links = data.GetHyperlinks();
+      const multiple = links.some(link => {
+        const ref = link.GetRange();
+        return ref.GetRowsCount() !== 1 || ref.GetColumnsCount() !== 1;
+      });
+      const readKeys = () => keys.GetValue().map(row => row[0]);
+      const before = readKeys();
+      if (multiple || before.some((_, i) => keys.GetRows(i + 1).GetEntireRow().GetHidden())) {
+        return fail("Use visible rows and single-cell hyperlinks for sorting.");
+      }
+
+      // A moved web link must still belong to the same key and column. These
+      // fingerprints stay inside the editor.
+      function linkPairs(items, values) {
+        return items.map(link => {
+          const ref = cell(link.GetRange().GetAddress(true, true, "xlA1", false));
+          return JSON.stringify([ref.col, values[ref.row - first], link.GetAddress(), link.GetSubAddress()]);
+        }).sort().join("\n");
+      }
+      const originals = linkPairs(links, before);
+
+      // SetSort is void and may silently skip a sort. Check the native result
+      // locally without sending cell values or formulas through the bridge.
+      const descending = direction === "descending";
+      const unconfirmed = () => fail("Sort not confirmed. Check the sheet before retrying.");
+      try {
+        const status = data.SetSort(keys, descending ? "xlDescending" : "xlAscending",
+          null, null, null, null, "xlNo", "xlSortColumns");
+        if (status === null || status === false) return unconfirmed();
+        const after = readKeys();
+        const inventory = list => list.map(value => JSON.stringify(value)).sort().join("\n");
+        if (before.length !== rows || inventory(before) !== inventory(after)) return unconfirmed();
+        if (originals !== linkPairs(data.GetHyperlinks(), after)) return unconfirmed();
+        const changed = after.some((value, i) => value !== before[i]);
+        // Preserve native collation for mixed or localized values. For a no-op,
+        // check text order as well to distinguish an already sorted selection.
+        const numeric = x => typeof x === "number" ||
+          (typeof x === "string" && x.trim() !== "" && Number.isFinite(Number(x)));
+        for (let i = 1; i < rows; i++) {
+          const a = after[i - 1], b = after[i];
+          if (b === "" || b === null) continue;
+          if (a === "" || a === null) return unconfirmed();
+          let order = 0;
+          if (numeric(a) && numeric(b)) order = Number(a) - Number(b);
+          else if (!changed && typeof a === "string" && typeof b === "string") {
+            order = a.toLowerCase().localeCompare(b.toLowerCase());
+          }
+          if (descending ? order < 0 : order > 0) return unconfirmed();
+        }
+        return JSON.stringify({ applied: true, sheet: sheet.GetName(), address: a1(start.row, start.col) + ":" + last,
+          column, direction, hasHeader, rows });
+      } catch {
+        return unconfirmed();
+      }
+    }
+    if (action === "read_range" || action === "write_formula") {
       const end = refs.length === 1 ? start : cell(refs[1]);
       if (!end || end.row > 1048576 || end.col > 16384 || end.row < start.row || end.col < start.col) {
         return fail("Use a valid A1 range.");
       }
       const height = end.row - start.row + 1, width = end.col - start.col + 1;
       if (height * width > 1000) return fail("Read up to 1,000 cells.");
-      const range = sheet.GetRange(target.address);
+      const range = sheet.GetRange(address);
       if (!range || range.GetRowsCount() !== height || range.GetColumnsCount() !== width) {
         return fail("Cannot resolve the target cells.");
       }
+      const location = { sheet: sheet.GetName(), address: range.GetAddress(true, true, "xlA1", false) };
+      if (action === "write_formula") {
+        // A single formula over a rectangle uses the spreadsheet's native relative fill.
+        // Desktop exposes SetValue for formulas even when SetFormula is unavailable.
+        if (typeof range.GetFormula !== "function" || range.SetValue(values) !== true) {
+          return fail("ONLYOFFICE could not write to the target cells. Check sheet protection.");
+        }
+        const written = range.GetFormula();
+        const cells = Array.isArray(written) ? written.flat() : [written];
+        if (cells.length !== height * width || !cells.every(f => typeof f === "string" && f.startsWith("="))) {
+          return fail("Check the sheet before retrying the edit.");
+        }
+        return JSON.stringify({ applied: true, ...location, rows: height, columns: width });
+      }
       const result = JSON.stringify({
-        sheet: target.sheet, address: range.GetAddress(true, true, "xlA1", false), values: range.GetText()
+        ...location, values: range.GetText(),
+        ...(target.includeFormulas ? { formulas: range.GetFormula() } : {})
       });
       if (result.length > 32000) return fail("Read a smaller range.");
       return result;
@@ -202,6 +299,16 @@ window.clipEditor = (() => {
     return JSON.stringify({ applied: true, sheet: sheet.GetName(), address: dest, rows, columns });
   }
 
+  async function writeFormula(formula, target, permitted) {
+    if (plugin.info.editorType !== "cell") throw new Error("This action requires a spreadsheet.");
+    if (!permitted() || plugin.info.isViewMode) throw new Error("This file is no longer shared or editable.");
+    if (typeof formula !== "string" || formula.length > 8000 || !formula.startsWith("=") ||
+        !formula.slice(1).trim() || /[\r\n\t]/.test(formula)) throw new Error("Use one formula starting with =.");
+    if (target && (typeof target.sheet !== "string" || !target.sheet.trim() ||
+        typeof target.address !== "string" || target.address.length > 25)) throw new Error("Supply a valid cell address.");
+    return runSheet("write_formula", target, formula);
+  }
+
   async function writeSheet(text, target) {
     // Ignore one trailing record delimiter, preserving empty cells and rows.
     const values = text.replace(/\n$/, "").split("\n").map(line => line.split("\t"));
@@ -230,6 +337,14 @@ window.clipEditor = (() => {
     if (!permitted() || (action !== "read_range" && plugin.info.isViewMode)) {
       throw new Error("This file is no longer shared or editable.");
     }
+    if (action === "sort_range") {
+      if (!target || typeof target.column !== "string" || !/^[A-Z]{1,3}$/i.test(target.column) ||
+          !["ascending", "descending"].includes(target.direction) || typeof target.hasHeader !== "boolean") {
+        throw new Error("Specify a sort column and direction.");
+      }
+      target = { ...target, column: target.column.toUpperCase() };
+      if (target.sheet === undefined && target.address === undefined) return runSheet(action, target);
+    }
     if (!target || typeof target.sheet !== "string" || !target.sheet.trim() || target.sheet.length > 255) {
       throw new Error("Specify a worksheet name.");
     }
@@ -237,7 +352,7 @@ window.clipEditor = (() => {
       const { column, count } = target;
       if (!Number.isInteger(column) || !Number.isInteger(count) || column < 1 || count < 1 || count > 100 ||
           column + count - 1 > 16384) throw new Error("Specify 1 to 100 columns within the sheet.");
-    } else if (action === "read_range" || action === "set_hyperlink") {
+    } else if (action === "read_range" || action === "set_hyperlink" || action === "sort_range") {
       if (typeof target.address !== "string" || !target.address || target.address.length > 25) {
         throw new Error("Supply a valid cell address.");
       }
@@ -324,5 +439,5 @@ window.clipEditor = (() => {
     return { applied: true };
   }
 
-  return { filename, readSelection, writeText, sheetAction, listFields: () => query(formFields) };
+  return { filename, readSelection, writeText, writeFormula, sheetAction, listFields: () => query(formFields) };
 })();
